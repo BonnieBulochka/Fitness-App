@@ -1,0 +1,57 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app.dart';
+import 'register_screen.dart';
+
+class WelcomeScreen extends ConsumerWidget {
+  const WelcomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Spacer(),
+              Icon(Icons.fitness_center, size: 72, color: t.colorScheme.primary),
+              const SizedBox(height: 16),
+              Text('Fitness App', textAlign: TextAlign.center, style: t.textTheme.headlineMedium),
+              const SizedBox(height: 8),
+              Text(
+                'Food, workouts, progress and coaching in one place.',
+                textAlign: TextAlign.center,
+                style: t.textTheme.bodyLarge,
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: () async {
+                  final ok = await Navigator.of(context)
+                      .push<bool>(MaterialPageRoute(builder: (_) => const RegisterScreen()));
+                  if (ok == true) ref.read(onboardedProvider.notifier).done();
+                },
+                child: const Text('Create account'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => ref.read(onboardedProvider.notifier).done(),
+                child: const Text('Continue as guest'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'As a guest you can browse foods, recipes and exercises and build workouts. '
+                'Food logging, check-ins and tracking need an account.',
+                textAlign: TextAlign.center,
+                style: t.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
