@@ -1,4 +1,14 @@
-/// A weekly check-in: body measurements, photo and how the user feels.
+/// The three standard progress-photo angles.
+enum PhotoPose {
+  front('Front'),
+  side('Side'),
+  back('Back');
+
+  const PhotoPose(this.label);
+  final String label;
+}
+
+/// A weekly check-in: body measurements, photos and how the user feels.
 class CheckIn {
   final String id;
   final DateTime date;
@@ -8,8 +18,10 @@ class CheckIn {
   final double? armCm;
   final double? thighCm;
 
-  /// Local file paths of progress photos (front/side/back).
-  final List<String> photoPaths;
+  /// Local file path of each progress photo by pose.
+  final Map<PhotoPose, String> photos;
+
+  List<String> get photoPaths => [for (final p in PhotoPose.values) ?photos[p]];
 
   /// 1–5 self-ratings useful for a coach.
   final int? energy;
@@ -29,7 +41,7 @@ class CheckIn {
     this.hipsCm,
     this.armCm,
     this.thighCm,
-    this.photoPaths = const [],
+    this.photos = const {},
     this.energy,
     this.sleep,
     this.hunger,
@@ -46,7 +58,7 @@ class CheckIn {
     'hipsCm': hipsCm,
     'armCm': armCm,
     'thighCm': thighCm,
-    'photoPaths': photoPaths,
+    'photos': {for (final e in photos.entries) e.key.name: e.value},
     'energy': energy,
     'sleep': sleep,
     'hunger': hunger,
@@ -65,7 +77,7 @@ class CheckIn {
       hipsCm: d('hipsCm'),
       armCm: d('armCm'),
       thighCm: d('thighCm'),
-      photoPaths: (j['photoPaths'] as List? ?? []).cast<String>(),
+      photos: _readPhotos(j),
       energy: j['energy'] as int?,
       sleep: j['sleep'] as int?,
       hunger: j['hunger'] as int?,
@@ -73,6 +85,16 @@ class CheckIn {
       notes: j['notes'] as String? ?? '',
       avgActiveKcal: d('avgActiveKcal'),
     );
+  }
+
+  static Map<PhotoPose, String> _readPhotos(Map<String, dynamic> j) {
+    final m = j['photos'] as Map?;
+    if (m != null) {
+      return {for (final e in m.entries) PhotoPose.values.byName(e.key as String): e.value as String};
+    }
+    // Older check-ins stored an unlabelled list: treat them as front/side/back.
+    final legacy = (j['photoPaths'] as List? ?? []).cast<String>();
+    return {for (var i = 0; i < legacy.length && i < 3; i++) PhotoPose.values[i]: legacy[i]};
   }
 }
 

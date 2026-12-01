@@ -3,7 +3,9 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/account.dart';
+import '../models/coach.dart';
 import '../models/food.dart';
+import '../models/profile.dart';
 import '../models/progress.dart';
 import '../models/workout.dart';
 import 'local_store.dart';
@@ -30,8 +32,9 @@ abstract class PersistedList<T> extends Notifier<List<T>> {
 
   @override
   List<T> build() {
-    final stored = _store.readList(storageKey);
-    return stored.isEmpty ? [...initial] : stored.map(fromJson).toList();
+    // Defaults only on first run, so a user can remove every default item.
+    if (!_store.has(storageKey)) return [...initial];
+    return _store.readList(storageKey).map(fromJson).toList();
   }
 
   void _save() => _store.writeList(storageKey, state.map(toJson).toList());
@@ -69,14 +72,12 @@ class AccountNotifier extends Notifier<Account> {
   void register({required String email, required String name, required ConsentRecord consent}) =>
       _set(Account(email: email, displayName: name, consent: consent, premium: state.premium));
 
-  void updateConsent(ConsentRecord consent) => _set(
-    Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium),
-  );
+  void updateConsent(ConsentRecord consent) =>
+      _set(Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium));
 
   /// PoC stand-in for RevenueCat purchase / restore.
-  void setPremium(bool value) => _set(
-    Account(email: state.email, displayName: state.displayName, consent: state.consent, premium: value),
-  );
+  void setPremium(bool value) =>
+      _set(Account(email: state.email, displayName: state.displayName, consent: state.consent, premium: value));
 
   /// GDPR erasure + Apple's in-app account deletion requirement.
   Future<void> deleteAccountAndData() async {
@@ -89,6 +90,12 @@ class AccountNotifier extends Notifier<Account> {
     ref.invalidate(routinesProvider);
     ref.invalidate(checkInsProvider);
     ref.invalidate(recipesProvider);
+    ref.invalidate(workoutLogsProvider);
+    ref.invalidate(cardioProvider);
+    ref.invalidate(completedMealsProvider);
+    ref.invalidate(profileProvider);
+    ref.invalidate(coachMessagesProvider);
+    ref.invalidate(checkInReminderProvider);
   }
 }
 
@@ -156,18 +163,17 @@ class DiaryNotifier extends PersistedList<DiaryEntry> {
   @override
   String idOf(DiaryEntry item) => item.id;
 
-  void log({required DateTime day, required String mealId, required FoodItem food, required double grams}) =>
-      upsert(
-        DiaryEntry(
-          id: newId('entry'),
-          date: dateOnly(day),
-          mealId: mealId,
-          foodId: food.id,
-          foodName: food.displayName,
-          grams: grams,
-          macros: food.per100g.scale(grams / 100),
-        ),
-      );
+  void log({required DateTime day, required String mealId, required FoodItem food, required double grams}) => upsert(
+    DiaryEntry(
+      id: newId('entry'),
+      date: dateOnly(day),
+      mealId: mealId,
+      foodId: food.id,
+      foodName: food.displayName,
+      grams: grams,
+      macros: food.per100g.scale(grams / 100),
+    ),
+  );
 }
 
 final diaryProvider = NotifierProvider<DiaryNotifier, List<DiaryEntry>>(DiaryNotifier.new);
@@ -254,3 +260,136 @@ class RecipesNotifier extends PersistedList<Recipe> {
 }
 
 final recipesProvider = NotifierProvider<RecipesNotifier, List<Recipe>>(RecipesNotifier.new);
+
+// ---------------------------------------------------------------- meals done
+
+/// Meals the user marked as finished, per day ("2026-12-01|breakfast").
+class CompletedMealsNotifier extends Notifier<Set<String>> {
+  static const _key = 'meals_done';
+
+  static String keyOf(DateTime day, String mealId) =>
+      '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}|$mealId';
+
+  @override
+  Set<String> build() => ref.read(localStoreProvider).readList(_key).map((e) => e['k'] as String).toSet();
+
+  bool isDone(DateTime day, String mealId) => state.contains(keyOf(day, mealId));
+
+  void toggle(DateTime day, String mealId) {
+    final k = keyOf(day, mealId);
+    state = state.contains(k) ? ({...state}..remove(k)) : {...state, k};
+    ref.read(localStoreProvider).writeList(_key, [
+      for (final k in state) {'k': k},
+    ]);
+  }
+}
+
+final completedMealsProvider = NotifierProvider<CompletedMealsNotifier, Set<String>>(CompletedMealsNotifier.new);
+
+// ---------------------------------------------------------------- workout logs
+
+class WorkoutLogsNotifier extends PersistedList<WorkoutLog> {
+  @override
+  String get storageKey => 'workout_logs';
+  @override
+  WorkoutLog fromJson(Map<String, dynamic> json) => WorkoutLog.fromJson(json);
+  @override
+  Map<String, dynamic> toJson(WorkoutLog item) => item.toJson();
+  @override
+  String idOf(WorkoutLog item) => item.id;
+
+  @override
+  void upsert(WorkoutLog item) {
+    super.upsert(item);
+    state = [...state]..sort((a, b) => a.date.compareTo(b.date));
+  }
+}
+
+final workoutLogsProvider = NotifierProvider<WorkoutLogsNotifier, List<WorkoutLog>>(WorkoutLogsNotifier.new);
+
+class CardioNotifier extends PersistedList<CardioSession> {
+  @override
+  String get storageKey => 'cardio';
+  @override
+  CardioSession fromJson(Map<String, dynamic> json) => CardioSession.fromJson(json);
+  @override
+  Map<String, dynamic> toJson(CardioSession item) => item.toJson();
+  @override
+  String idOf(CardioSession item) => item.id;
+
+  @override
+  void upsert(CardioSession item) {
+    super.upsert(item);
+    state = [...state]..sort((a, b) => b.date.compareTo(a.date));
+  }
+}
+
+final cardioProvider = NotifierProvider<CardioNotifier, List<CardioSession>>(CardioNotifier.new);
+
+// ---------------------------------------------------------------- profile
+
+class ProfileNotifier extends Notifier<UserProfile?> {
+  static const _key = 'profile';
+  @override
+  UserProfile? build() {
+    final j = ref.read(localStoreProvider).readObject(_key);
+    return j == null ? null : UserProfile.fromJson(j);
+  }
+
+  void set(UserProfile p) {
+    state = p;
+    ref.read(localStoreProvider).writeObject(_key, p.toJson());
+  }
+}
+
+final profileProvider = NotifierProvider<ProfileNotifier, UserProfile?>(ProfileNotifier.new);
+
+// ---------------------------------------------------------------- coach
+
+class CoachMessagesNotifier extends PersistedList<CoachMessage> {
+  @override
+  String get storageKey => 'coach_messages';
+  @override
+  CoachMessage fromJson(Map<String, dynamic> json) => CoachMessage.fromJson(json);
+  @override
+  Map<String, dynamic> toJson(CoachMessage item) => item.toJson();
+  @override
+  String idOf(CoachMessage item) => item.id;
+}
+
+final coachMessagesProvider = NotifierProvider<CoachMessagesNotifier, List<CoachMessage>>(CoachMessagesNotifier.new);
+
+// ---------------------------------------------------------------- reminders
+
+/// Weekly check-in reminder: weekday (1 = Monday) and time, or off.
+class CheckInReminder {
+  final bool enabled;
+  final int weekday;
+  final int hour;
+  final int minute;
+  const CheckInReminder({this.enabled = true, this.weekday = DateTime.sunday, this.hour = 9, this.minute = 0});
+
+  Map<String, dynamic> toJson() => {'enabled': enabled, 'weekday': weekday, 'hour': hour, 'minute': minute};
+  factory CheckInReminder.fromJson(Map<String, dynamic> j) => CheckInReminder(
+    enabled: j['enabled'] as bool,
+    weekday: j['weekday'] as int,
+    hour: j['hour'] as int,
+    minute: j['minute'] as int,
+  );
+}
+
+class CheckInReminderNotifier extends Notifier<CheckInReminder> {
+  static const _key = 'checkin_reminder';
+  @override
+  CheckInReminder build() {
+    final j = ref.read(localStoreProvider).readObject(_key);
+    return j == null ? const CheckInReminder() : CheckInReminder.fromJson(j);
+  }
+
+  void set(CheckInReminder r) {
+    state = r;
+    ref.read(localStoreProvider).writeObject(_key, r.toJson());
+  }
+}
+
+final checkInReminderProvider = NotifierProvider<CheckInReminderNotifier, CheckInReminder>(CheckInReminderNotifier.new);

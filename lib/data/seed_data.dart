@@ -213,7 +213,8 @@ const exerciseLibrary = <Exercise>[
     name: 'Romanian deadlift',
     muscleGroup: 'Hamstrings',
     equipment: 'Barbell',
-    instructions: 'Soft knees, hinge at the hips with a flat back until you feel the hamstrings stretch, then stand tall.',
+    instructions:
+        'Soft knees, hinge at the hips with a flat back until you feel the hamstrings stretch, then stand tall.',
   ),
   Exercise(
     id: 'ex_hip_thrust',
@@ -227,7 +228,8 @@ const exerciseLibrary = <Exercise>[
     name: 'Walking lunge',
     muscleGroup: 'Legs',
     equipment: 'Dumbbells',
-    instructions: 'Step forward and lower the back knee towards the floor. Push through the front heel into the next step.',
+    instructions:
+        'Step forward and lower the back knee towards the floor. Push through the front heel into the next step.',
   ),
   Exercise(
     id: 'ex_bench',
@@ -241,8 +243,7 @@ const exerciseLibrary = <Exercise>[
     name: 'Push-up',
     muscleGroup: 'Chest',
     equipment: 'Bodyweight',
-    instructions:
-        'Hands under shoulders, body in a straight line. Lower the chest to the floor and press back up.',
+    instructions: 'Hands under shoulders, body in a straight line. Lower the chest to the floor and press back up.',
   ),
   Exercise(
     id: 'ex_row',
@@ -299,7 +300,8 @@ const exerciseLibrary = <Exercise>[
     name: 'Dead bug',
     muscleGroup: 'Core',
     equipment: 'Bodyweight',
-    instructions: 'On your back, arms up, knees at 90°. Lower the opposite arm and leg while keeping the lower back down.',
+    instructions:
+        'On your back, arms up, knees at 90°. Lower the opposite arm and leg while keeping the lower back down.',
   ),
   Exercise(
     id: 'ex_jump_rope',
@@ -308,6 +310,123 @@ const exerciseLibrary = <Exercise>[
     equipment: 'Rope',
     timed: true,
     instructions: 'Light, quick jumps on the balls of your feet, turning the rope with the wrists.',
+  ),
+  Exercise(
+    id: 'ex_bulgarian',
+    name: 'Bulgarian split squat',
+    muscleGroup: 'Glutes',
+    equipment: 'Dumbbells',
+    instructions:
+        'Rear foot on a bench, lean the torso slightly forward and sink straight down. Drive through the front heel.',
+  ),
+  Exercise(
+    id: 'ex_cable_kickback',
+    name: 'Cable glute kickback',
+    muscleGroup: 'Glutes',
+    equipment: 'Cable',
+    instructions: 'Ankle strap on, slight forward lean. Kick the leg back and up without arching the lower back; squeeze at the top.',
+  ),
+  Exercise(
+    id: 'ex_abduction',
+    name: 'Hip abduction machine',
+    muscleGroup: 'Glutes',
+    equipment: 'Machine',
+    instructions: 'Lean slightly forward, push the knees out against the pads, pause, control the way back.',
+  ),
+  Exercise(
+    id: 'ex_glute_bridge',
+    name: 'Glute bridge',
+    muscleGroup: 'Glutes',
+    equipment: 'Bodyweight',
+    instructions: 'Lying on your back, feet flat. Drive the hips up by squeezing the glutes, ribs down, pause one second at the top.',
+  ),
+  Exercise(
+    id: 'ex_step_up',
+    name: 'Dumbbell step-up',
+    muscleGroup: 'Glutes',
+    equipment: 'Dumbbells',
+    instructions: 'Whole foot on a knee-high box. Push through the heel to stand up, lower slowly; do not push off the back foot.',
+  ),
+  Exercise(
+    id: 'ex_sl_rdl',
+    name: 'Single-leg Romanian deadlift',
+    muscleGroup: 'Hamstrings',
+    equipment: 'Dumbbell',
+    instructions:
+        'Weight in the opposite hand, hinge on one leg with hips square until you feel a deep hamstring stretch.',
+  ),
+  Exercise(
+    id: 'ex_cable_row',
+    name: 'Seated cable row',
+    muscleGroup: 'Back',
+    equipment: 'Cable',
+    instructions: 'Chest up, pull the handle to the lower ribs leading with the elbows, squeeze the shoulder blades, stretch forward under control.',
+  ),
+  Exercise(
+    id: 'ex_straight_arm',
+    name: 'Straight-arm pulldown',
+    muscleGroup: 'Back',
+    equipment: 'Cable',
+    instructions: 'Arms almost straight, hinge slightly and sweep the bar to the thighs using the lats. No elbow bend.',
+  ),
+  Exercise(
+    id: 'ex_face_pull',
+    name: 'Face pull',
+    muscleGroup: 'Shoulders',
+    equipment: 'Cable',
+    instructions: 'Rope at face height. Pull towards the forehead, elbows high, finish with the hands beside the ears.',
+  ),
+  Exercise(
+    id: 'ex_back_ext',
+    name: 'Back extension',
+    muscleGroup: 'Back',
+    equipment: 'Bodyweight',
+    instructions: 'Hips on the pad, hinge down with a neutral spine and come up until the body is in a straight line.',
+  ),
+  Exercise(
+    id: 'ex_band_pull_apart',
+    name: 'Band pull-apart',
+    muscleGroup: 'Shoulders',
+    equipment: 'Band',
+    instructions:
+        'Arms straight at shoulder height, pull the band apart to the chest by squeezing the shoulder blades.',
+  ),
+  Exercise(
+    id: 'ex_wall_angel',
+    name: 'Wall angel',
+    muscleGroup: 'Posture',
+    equipment: 'Bodyweight',
+    instructions: 'Back, head and arms against the wall. Slide the arms up and down keeping contact and ribs down.',
+  ),
+  Exercise(
+    id: 'ex_bird_dog',
+    name: 'Bird dog',
+    muscleGroup: 'Core',
+    equipment: 'Bodyweight',
+    instructions: 'On all fours, reach the opposite arm and leg long without rotating the hips. Pause, switch sides.',
+  ),
+  Exercise(
+    id: 'ex_chin_tuck',
+    name: 'Chin tuck',
+    muscleGroup: 'Posture',
+    equipment: 'Bodyweight',
+    instructions: 'Glide the head straight back to make a double chin, hold 3 seconds. Keeps the neck stacked over the shoulders.',
+  ),
+  Exercise(
+    id: 'ex_cat_cow',
+    name: 'Cat-cow',
+    muscleGroup: 'Posture',
+    equipment: 'Bodyweight',
+    instructions:
+        'On all fours, slowly round the spine up then let it sink while lifting the chest. Move with your breath.',
+  ),
+  Exercise(
+    id: 'ex_side_plank',
+    name: 'Side plank',
+    muscleGroup: 'Core',
+    equipment: 'Bodyweight',
+    timed: true,
+    instructions: 'Elbow under the shoulder, body in a straight line, hips high. Switch sides halfway.',
   ),
 ];
 
@@ -326,11 +445,7 @@ final officialRecipes = <Recipe>[
       '80 g blueberries',
       '1 tsp honey',
     ],
-    steps: [
-      'Mix oats, yogurt and milk in a jar.',
-      'Top with blueberries and honey.',
-      'Refrigerate overnight.',
-    ],
+    steps: ['Mix oats, yogurt and milk in a jar.', 'Top with blueberries and honey.', 'Refrigerate overnight.'],
     kcal: 386,
     protein: 25,
     fat: 5,
@@ -360,5 +475,147 @@ final officialRecipes = <Recipe>[
     protein: 54,
     fat: 21,
     carbs: 48,
+  ),
+];
+
+RoutineExercise _e(String id, int sets, int reps, {int rest = 90}) =>
+    RoutineExercise(exerciseId: id, sets: sets, reps: reps, restSeconds: rest);
+RoutineExercise _t(String id, int sets, int seconds, {int rest = 45}) =>
+    RoutineExercise(exerciseId: id, sets: sets, reps: null, durationSeconds: seconds, restSeconds: rest);
+
+/// Free programmes from the owner. Not editable in the Library; adding one
+/// copies its workouts into the user's routines.
+final freeProgrammes = <Programme>[
+  Programme(
+    id: 'prog_glutes',
+    title: 'Glute focus',
+    level: 'All levels',
+    daysPerWeek: 3,
+    summary: 'Build rounder, stronger glutes: one heavy day, one pump day, one unilateral day.',
+    tips: [
+      'Add weight or a rep every week on hip thrusts and RDLs.',
+      'Squeeze for one second at the top of every rep.',
+      'Rest at least one day between glute sessions.',
+    ],
+    workouts: [
+      WorkoutRoutine(
+        id: 'prog_glutes_a',
+        name: 'Glutes A – heavy',
+        exercises: [
+          _e('ex_hip_thrust', 4, 8, rest: 120),
+          _e('ex_rdl', 3, 10, rest: 120),
+          _e('ex_goblet_squat', 3, 12),
+          _e('ex_abduction', 3, 20, rest: 60),
+        ],
+      ),
+      WorkoutRoutine(
+        id: 'prog_glutes_b',
+        name: 'Glutes B – pump',
+        exercises: [
+          _e('ex_glute_bridge', 3, 20, rest: 60),
+          _e('ex_cable_kickback', 3, 15, rest: 60),
+          _e('ex_step_up', 3, 12),
+          _e('ex_abduction', 3, 25, rest: 45),
+        ],
+      ),
+      WorkoutRoutine(
+        id: 'prog_glutes_c',
+        name: 'Glutes C – unilateral',
+        exercises: [
+          _e('ex_bulgarian', 3, 10, rest: 120),
+          _e('ex_sl_rdl', 3, 10),
+          _e('ex_lunge', 3, 12),
+          _e('ex_hip_thrust', 2, 15),
+        ],
+      ),
+    ],
+  ),
+  Programme(
+    id: 'prog_back',
+    title: 'Back focus',
+    level: 'Intermediate',
+    daysPerWeek: 2,
+    summary: 'Width and thickness for a V-taper and a smaller-looking waist.',
+    tips: ['Lead every pull with the elbows.', 'Control the stretch on the way back – 2 seconds.'],
+    workouts: [
+      WorkoutRoutine(
+        id: 'prog_back_a',
+        name: 'Back A – width',
+        exercises: [
+          _e('ex_lat_pulldown', 4, 10, rest: 120),
+          _e('ex_straight_arm', 3, 12),
+          _e('ex_row', 3, 10),
+          _e('ex_face_pull', 3, 15, rest: 60),
+        ],
+      ),
+      WorkoutRoutine(
+        id: 'prog_back_b',
+        name: 'Back B – thickness',
+        exercises: [
+          _e('ex_cable_row', 4, 10, rest: 120),
+          _e('ex_row', 3, 12),
+          _e('ex_back_ext', 3, 15),
+          _e('ex_face_pull', 3, 15, rest: 60),
+        ],
+      ),
+    ],
+  ),
+  Programme(
+    id: 'prog_posture',
+    title: 'Posture focus',
+    level: 'Beginner · home',
+    daysPerWeek: 4,
+    summary: '20 minutes against desk posture: open the chest, wake up the upper back, stabilise the core.',
+    tips: ['Slow and controlled beats heavy here.', 'Set a phone reminder to do chin tucks at your desk.'],
+    workouts: [
+      WorkoutRoutine(
+        id: 'prog_posture_a',
+        name: 'Posture routine',
+        exercises: [
+          _e('ex_cat_cow', 2, 10, rest: 30),
+          _e('ex_chin_tuck', 2, 10, rest: 30),
+          _e('ex_wall_angel', 3, 10, rest: 45),
+          _e('ex_band_pull_apart', 3, 15, rest: 45),
+          _e('ex_bird_dog', 3, 10, rest: 45),
+          _e('ex_glute_bridge', 3, 15, rest: 45),
+          _t('ex_side_plank', 2, 40),
+        ],
+      ),
+    ],
+  ),
+  Programme(
+    id: 'prog_full_body',
+    title: 'Full body starter',
+    level: 'Beginner',
+    daysPerWeek: 3,
+    summary: 'Learn the main lifts and build a base. Alternate A and B, three times a week.',
+    tips: [
+      'Start light and own the technique – watch the video for each exercise.',
+      'Add weight when you hit the top of the rep range on every set.',
+    ],
+    workouts: [
+      WorkoutRoutine(
+        id: 'prog_full_a',
+        name: 'Full body A',
+        exercises: [
+          _e('ex_goblet_squat', 3, 10),
+          _e('ex_pushup', 3, 8),
+          _e('ex_lat_pulldown', 3, 10),
+          _e('ex_glute_bridge', 3, 15),
+          _t('ex_plank', 3, 30),
+        ],
+      ),
+      WorkoutRoutine(
+        id: 'prog_full_b',
+        name: 'Full body B',
+        exercises: [
+          _e('ex_rdl', 3, 10),
+          _e('ex_ohp', 3, 10),
+          _e('ex_row', 3, 10),
+          _e('ex_lunge', 2, 10),
+          _e('ex_dead_bug', 3, 10, rest: 45),
+        ],
+      ),
+    ],
   ),
 ];

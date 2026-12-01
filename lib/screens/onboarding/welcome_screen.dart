@@ -44,10 +44,7 @@ class WelcomeScreen extends ConsumerWidget {
                 child: const Text('Continue as guest'),
               ),
               if (kDebugMode)
-                TextButton(
-                  onPressed: () => loadDemoAccount(ref),
-                  child: const Text('Try demo account (debug only)'),
-                ),
+                TextButton(onPressed: () => loadDemoAccount(ref), child: const Text('Try demo account (debug only)')),
               const SizedBox(height: 8),
               Text(
                 'As a guest you can browse foods, recipes and exercises and build workouts. '

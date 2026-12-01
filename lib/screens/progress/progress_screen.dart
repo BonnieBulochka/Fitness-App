@@ -8,6 +8,7 @@ import '../../data/providers.dart';
 import '../../models/progress.dart';
 import '../../widgets/requires_registration.dart';
 import 'checkin_form_screen.dart';
+import 'photo_compare_screen.dart';
 import 'progress_charts.dart';
 
 class ProgressScreen extends ConsumerWidget {
@@ -23,8 +24,7 @@ class ProgressScreen extends ConsumerWidget {
               heroTag: null,
               icon: const Icon(Icons.add),
               label: const Text('Weekly check-in'),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CheckInFormScreen())),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CheckInFormScreen())),
             )
           : null,
       body: const RequiresRegistration(feature: 'check-ins and progress tracking', child: _ProgressBody()),
@@ -83,22 +83,31 @@ class _ProgressBody extends ConsumerWidget {
         Text('Measurements (cm)', style: Theme.of(context).textTheme.titleMedium),
         SizedBox(height: 220, child: MeasurementsChart(checkIns: checkIns)),
         const SizedBox(height: 16),
-        if (first.photoPaths.isNotEmpty && last.photoPaths.isNotEmpty && first != last) ...[
+        if (first != last && first.photos[PhotoPose.front] != null && last.photos[PhotoPose.front] != null) ...[
           Text('Before / now', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
-                child: _Photo(path: first.photoPaths.first, label: DateFormat.yMMMd().format(first.date)),
+                child: _Photo(path: first.photos[PhotoPose.front]!, label: DateFormat.yMMMd().format(first.date)),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _Photo(path: last.photoPaths.first, label: DateFormat.yMMMd().format(last.date)),
+                child: _Photo(path: last.photos[PhotoPose.front]!, label: DateFormat.yMMMd().format(last.date)),
               ),
             ],
           ),
-          const SizedBox(height: 16),
         ],
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.compare),
+            title: const Text('Compare progress photos'),
+            subtitle: const Text('Front, side and back – any two check-ins'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PhotoCompareScreen())),
+          ),
+        ),
+        const SizedBox(height: 16),
         Text('Check-ins', style: Theme.of(context).textTheme.titleMedium),
         for (final c in checkIns.reversed) _CheckInTile(checkIn: c),
       ],
@@ -155,15 +164,14 @@ class _CheckInTile extends ConsumerWidget {
       if (c.weightKg != null) '${c.weightKg} kg',
       if (c.waistCm != null) 'waist ${c.waistCm}',
       if (c.hipsCm != null) 'hips ${c.hipsCm}',
-      if (c.photoPaths.isNotEmpty) '📷 ${c.photoPaths.length}',
+      if (c.photos.isNotEmpty) '📷 ${c.photos.keys.map((p) => p.label).join('/')}',
     ];
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(DateFormat.yMMMEd().format(c.date)),
       subtitle: Text(parts.join(' · ')),
       trailing: const Icon(Icons.chevron_right),
-      onTap: () =>
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => CheckInFormScreen(existing: c))),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CheckInFormScreen(existing: c))),
     );
   }
 }

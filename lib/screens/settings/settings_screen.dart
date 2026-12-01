@@ -9,6 +9,7 @@ import '../../data/providers.dart';
 import '../../models/food.dart';
 import '../../services/health_service.dart';
 import '../onboarding/legal_texts.dart';
+import '../onboarding/questionnaire_screen.dart';
 import '../onboarding/register_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -47,6 +48,14 @@ class SettingsScreen extends ConsumerWidget {
               },
             ),
           const Divider(),
+          if (account.canTrack)
+            ListTile(
+              leading: const Icon(Icons.track_changes),
+              title: const Text('My goal & questionnaire'),
+              subtitle: Text(ref.watch(profileProvider)?.goal.label ?? 'Not filled in yet'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen())),
+            ),
           ListTile(
             leading: const Icon(Icons.flag_outlined),
             title: const Text('Daily macro goals'),
@@ -69,6 +78,24 @@ class SettingsScreen extends ConsumerWidget {
                 messenger.showSnackBar(SnackBar(content: Text('Health data unavailable: $e')));
               }
             },
+          ),
+          if (account.canTrack) const _ReminderTile(),
+          ListTile(
+            leading: const Icon(Icons.dark_mode_outlined),
+            title: const Text('Appearance'),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                  ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                  ButtonSegment(value: ThemeMode.system, label: Text('Auto')),
+                ],
+                selected: {ref.watch(themeModeProvider)},
+                onSelectionChanged: (s) => ref.read(themeModeProvider.notifier).set(s.first),
+              ),
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.workspace_premium_outlined),
@@ -95,15 +122,13 @@ class SettingsScreen extends ConsumerWidget {
               secondary: const Icon(Icons.auto_awesome_outlined),
               title: const Text('AI processing of my data and photos'),
               value: consent.aiProcessing,
-              onChanged: (v) =>
-                  ref.read(accountProvider.notifier).updateConsent(consent.copyWith(aiProcessing: v)),
+              onChanged: (v) => ref.read(accountProvider.notifier).updateConsent(consent.copyWith(aiProcessing: v)),
             ),
             SwitchListTile(
               secondary: const Icon(Icons.mail_outline),
               title: const Text('Marketing emails'),
               value: consent.marketing,
-              onChanged: (v) =>
-                  ref.read(accountProvider.notifier).updateConsent(consent.copyWith(marketing: v)),
+              onChanged: (v) => ref.read(accountProvider.notifier).updateConsent(consent.copyWith(marketing: v)),
             ),
           ],
           ListTile(
@@ -173,9 +198,7 @@ class SettingsScreen extends ConsumerWidget {
     double v(TextEditingController t, double fallback) => double.tryParse(t.text) ?? fallback;
     ref
         .read(goalsProvider.notifier)
-        .set(
-          MacroGoals(kcal: v(kcal, g.kcal), protein: v(p, g.protein), carbs: v(c, g.carbs), fat: v(f, g.fat)),
-        );
+        .set(MacroGoals(kcal: v(kcal, g.kcal), protein: v(p, g.protein), carbs: v(c, g.carbs), fat: v(f, g.fat)));
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
@@ -194,5 +217,58 @@ class SettingsScreen extends ConsumerWidget {
     await ref.read(accountProvider.notifier).deleteAccountAndData();
     ref.invalidate(onboardedProvider);
     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+}
+
+class _ReminderTile extends ConsumerWidget {
+  const _ReminderTile();
+
+  static const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = ref.watch(checkInReminderProvider);
+    final time = TimeOfDay(hour: r.hour, minute: r.minute);
+    void save(CheckInReminder next) {
+      ref.read(checkInReminderProvider.notifier).set(next);
+      syncCheckInReminder(ref);
+    }
+
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_active_outlined),
+          title: const Text('Weekly check-in reminder'),
+          subtitle: Text(r.enabled ? 'Every ${_days[r.weekday - 1]} at ${time.format(context)}' : 'Off'),
+          value: r.enabled,
+          onChanged: (v) => save(CheckInReminder(enabled: v, weekday: r.weekday, hour: r.hour, minute: r.minute)),
+        ),
+        if (r.enabled)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
+            child: Row(
+              children: [
+                DropdownButton<int>(
+                  value: r.weekday,
+                  items: [for (var d = 1; d <= 7; d++) DropdownMenuItem(value: d, child: Text(_days[d - 1]))],
+                  onChanged: (d) => save(CheckInReminder(enabled: true, weekday: d!, hour: r.hour, minute: r.minute)),
+                ),
+                const SizedBox(width: 12),
+                TextButton(
+                  onPressed: () async {
+                    final picked = await showTimePicker(context: context, initialTime: time);
+                    if (picked != null) {
+                      save(
+                        CheckInReminder(enabled: true, weekday: r.weekday, hour: picked.hour, minute: picked.minute),
+                      );
+                    }
+                  },
+                  child: Text(time.format(context)),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/providers.dart';
 import '../../models/progress.dart';
+import '../../services/coach_controller.dart';
 import '../../services/health_service.dart';
 
 class CheckInFormScreen extends ConsumerStatefulWidget {
@@ -22,7 +23,7 @@ class CheckInFormScreen extends ConsumerStatefulWidget {
 class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
   late DateTime _date;
   late final TextEditingController _weight, _waist, _hips, _arm, _thigh, _notes;
-  late List<String> _photos;
+  late Map<PhotoPose, String> _photos;
   late int _energy, _sleep, _hunger, _stress;
   double? _activeKcal;
   bool _loadingHealth = false;
@@ -39,7 +40,7 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
     _arm = TextEditingController(text: s(c?.armCm));
     _thigh = TextEditingController(text: s(c?.thighCm));
     _notes = TextEditingController(text: c?.notes ?? '');
-    _photos = [...?c?.photoPaths];
+    _photos = {...?c?.photos};
     _energy = c?.energy ?? 3;
     _sleep = c?.sleep ?? 3;
     _hunger = c?.hunger ?? 3;
@@ -49,15 +50,46 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
 
   double? _n(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.'));
 
-  Future<void> _addPhoto(ImageSource source) async {
+  Future<void> _pickPhoto(PhotoPose pose) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text('${pose.label} photo', style: Theme.of(ctx).textTheme.titleMedium)),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take photo'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from library'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+            if (_photos.containsKey(pose))
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Remove photo'),
+                onTap: () {
+                  setState(() => _photos.remove(pose));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
     final picked = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 85);
     if (picked == null) return;
     // Keep photos in the app's private documents folder (not the gallery).
     // Production: upload to a private Supabase Storage bucket.
     final dir = await getApplicationDocumentsDirectory();
-    final dest = '${dir.path}/progress_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final dest = '${dir.path}/progress_${pose.name}_${DateTime.now().millisecondsSinceEpoch}.jpg';
     await File(picked.path).copy(dest);
-    setState(() => _photos.add(dest));
+    setState(() => _photos[pose] = dest);
   }
 
   Future<void> _importActivity() async {
@@ -77,26 +109,32 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
   }
 
   void _save() {
-    ref
-        .read(checkInsProvider.notifier)
-        .upsert(
-          CheckIn(
-            id: widget.existing?.id ?? newId('checkin'),
-            date: _date,
-            weightKg: _n(_weight),
-            waistCm: _n(_waist),
-            hipsCm: _n(_hips),
-            armCm: _n(_arm),
-            thighCm: _n(_thigh),
-            photoPaths: _photos,
-            energy: _energy,
-            sleep: _sleep,
-            hunger: _hunger,
-            stress: _stress,
-            notes: _notes.text.trim(),
-            avgActiveKcal: _activeKcal,
-          ),
-        );
+    final checkIn = CheckIn(
+      id: widget.existing?.id ?? newId('checkin'),
+      date: _date,
+      weightKg: _n(_weight),
+      waistCm: _n(_waist),
+      hipsCm: _n(_hips),
+      armCm: _n(_arm),
+      thighCm: _n(_thigh),
+      photos: _photos,
+      energy: _energy,
+      sleep: _sleep,
+      hunger: _hunger,
+      stress: _stress,
+      notes: _notes.text.trim(),
+      avgActiveKcal: _activeKcal,
+    );
+    ref.read(checkInsProvider.notifier).upsert(checkIn);
+    // A new check-in gets a coach reply (premium + AI consent), like a real
+    // coach answering on check-in day. Runs after this screen closes.
+    final coach = ref.read(coachControllerProvider);
+    if (widget.existing == null && coach.available) {
+      coach.weeklyReview(forCheckIn: checkIn, notify: true);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Check-in sent. Your coach is reviewing it – see the Coach tab.')));
+    }
     Navigator.of(context).pop();
   }
 
@@ -163,48 +201,21 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
           field(_thigh, 'Thigh', 'cm'),
           const SizedBox(height: 16),
           Text('Progress photos', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Same place, same light, same time of day. Relaxed pose, arms slightly away from the body.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 120,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final p in _photos)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.file(
-                            File(p),
-                            width: 90,
-                            height: 120,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Container(width: 90, color: Colors.black12),
-                          ),
-                        ),
-                        Positioned(
-                          right: 0,
-                          child: IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(() => _photos.remove(p)),
-                          ),
-                        ),
-                      ],
-                    ),
+          Row(
+            children: [
+              for (final pose in PhotoPose.values)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: pose == PhotoPose.back ? 0 : 8),
+                    child: _PoseSlot(pose: pose, path: _photos[pose], onTap: () => _pickPhoto(pose)),
                   ),
-                OutlinedButton(
-                  onPressed: () => _addPhoto(ImageSource.camera),
-                  child: const Icon(Icons.photo_camera_outlined),
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () => _addPhoto(ImageSource.gallery),
-                  child: const Icon(Icons.photo_library_outlined),
-                ),
-              ],
-            ),
+            ],
           ),
           const SizedBox(height: 16),
           Text('How was your week?', style: Theme.of(context).textTheme.titleMedium),
@@ -234,6 +245,52 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PoseSlot extends StatelessWidget {
+  const _PoseSlot({required this.pose, required this.path, required this.onTap});
+
+  final PhotoPose pose;
+  final String? path;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        InkWell(
+          key: Key('pose_${pose.name}'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: AspectRatio(
+            aspectRatio: 3 / 4,
+            child: Container(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: path == null ? cs.outlineVariant : cs.primary, width: 1.5),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: path == null
+                  ? Icon(
+                      switch (pose) {
+                        PhotoPose.front => Icons.accessibility_new,
+                        PhotoPose.side => Icons.directions_walk,
+                        PhotoPose.back => Icons.accessibility,
+                      },
+                      size: 40,
+                      color: cs.onSurfaceVariant,
+                    )
+                  : Image.file(File(path!), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(pose.label, style: Theme.of(context).textTheme.labelLarge),
+      ],
     );
   }
 }

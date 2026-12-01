@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app.dart';
 import '../models/account.dart';
 import '../models/food.dart';
+import '../models/profile.dart';
 import '../models/progress.dart';
 import '../models/workout.dart';
 import 'providers.dart';
@@ -32,7 +33,25 @@ void loadDemoAccount(WidgetRef ref) {
   );
   account.setPremium(true);
 
-  // ---- goals and an extra custom meal
+  // ---- questionnaire answers and goals
+  ref
+      .read(profileProvider.notifier)
+      .set(
+        const UserProfile(
+          goal: FitnessGoal.loseFat,
+          sex: Sex.female,
+          age: 31,
+          heightCm: 168,
+          weightKg: 74,
+          targetWeightKg: 66,
+          activity: ActivityLevel.light,
+          experience: Experience.intermediate,
+          trainingDaysPerWeek: 4,
+          sleepHours: 7,
+          mealsPerDay: 4,
+          notes: 'Would love to do a bikini competition next year.',
+        ),
+      );
   ref.read(goalsProvider.notifier).set(const MacroGoals(kcal: 1900, protein: 140, fat: 60, carbs: 195));
   ref.read(mealSlotsProvider.notifier).upsert(const MealSlot(id: 'demo_snacks', name: 'Snacks'));
 
@@ -168,6 +187,77 @@ void loadDemoAccount(WidgetRef ref) {
       carbs: 36,
     ),
   );
+
+  // ---- 8 weeks of training history with steady progression (charts + PRs)
+  final logs = ref.read(workoutLogsProvider.notifier);
+  for (var w = 0; w < 8; w++) {
+    // Week w's workouts: lower body 4 days and upper body 2 days before that week's check-in.
+    final checkInDay = today.subtract(Duration(days: (7 - w) * 7));
+    List<SetLog> sets(String id, int n, int reps, double kg) => [
+      for (var i = 0; i < n; i++) SetLog(exerciseId: id, reps: reps - (i == n - 1 ? 1 : 0), weightKg: kg),
+    ];
+    logs.upsert(
+      WorkoutLog(
+        id: 'demo_log_lower_$w',
+        routineId: 'demo_routine_lower',
+        routineName: 'Lower body A',
+        date: checkInDay.subtract(const Duration(days: 4)).add(const Duration(hours: 18)),
+        durationMinutes: 55,
+        sets: [
+          ...sets('ex_squat', 4, 8, 40 + w * 2.5),
+          ...sets('ex_rdl', 3, 10, 32.5 + (w ~/ 2) * 2.5),
+          ...sets('ex_hip_thrust', 3, 10 + (w % 3), 50 + w * 5),
+          for (var i = 0; i < 3; i++) SetLog(exerciseId: 'ex_plank', reps: 1, durationSeconds: 30 + w * 5),
+        ],
+      ),
+    );
+    logs.upsert(
+      WorkoutLog(
+        id: 'demo_log_upper_$w',
+        routineId: 'demo_routine_upper',
+        routineName: 'Upper body A',
+        date: checkInDay.subtract(const Duration(days: 2)).add(const Duration(hours: 18)),
+        durationMinutes: 48,
+        sets: [
+          ...sets('ex_lat_pulldown', 3, 10, 27.5 + (w ~/ 2) * 2.5),
+          ...sets('ex_ohp', 3, 8 + (w % 2), 14 + (w ~/ 3) * 2),
+          ...sets('ex_row', 3, 10, 10 + (w ~/ 2) * 2),
+          ...sets('ex_lateral_raise', 3, 12 + (w % 4), 4 + (w ~/ 4) * 1.0),
+        ],
+      ),
+    );
+  }
+
+  // ---- cardio this week and last week
+  final cardio = ref.read(cardioProvider.notifier);
+  const plan = <(int, CardioType, int, double?, double?)>[
+    (0, CardioType.treadmillWalk, 35, 3.2, 10),
+    (2, CardioType.stairmaster, 20, null, null),
+    (4, CardioType.walking, 50, 4.6, null),
+    (8, CardioType.treadmillWalk, 30, 2.8, 8),
+    (11, CardioType.cycling, 40, 15, null),
+  ];
+  for (final (daysAgo, type, min, km, incline) in plan) {
+    cardio.upsert(
+      CardioSession(
+        id: 'demo_cardio_$daysAgo',
+        date: today.subtract(Duration(days: daysAgo)).add(const Duration(hours: 7)),
+        type: type,
+        minutes: min,
+        distanceKm: km,
+        inclinePercent: incline,
+        kcal: CardioSession.estimateKcal(type, min, 71, incline: incline),
+      ),
+    );
+  }
+
+  // ---- meals ticked off as done (past days, not today)
+  final done = ref.read(completedMealsProvider.notifier);
+  for (var d = 1; d < 7; d++) {
+    for (final meal in ['breakfast', 'lunch', 'dinner']) {
+      if (!done.isDone(today.subtract(Duration(days: d)), meal)) done.toggle(today.subtract(Duration(days: d)), meal);
+    }
+  }
 
   ref.read(onboardedProvider.notifier).done();
 }

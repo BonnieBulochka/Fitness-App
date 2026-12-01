@@ -1,0 +1,148 @@
+import 'food.dart';
+
+enum FitnessGoal {
+  loseFat('Lose fat', 'Drop body fat while keeping muscle'),
+  recomposition('Body recomposition', 'Lose fat and build muscle at the same time'),
+  leanGain('Lean muscle gain', 'Build muscle with minimal fat gain'),
+  bulk('Bulk', 'Maximise muscle and strength gain'),
+  maintain('Maintain & tone', 'Keep your weight, improve shape and fitness'),
+  competitionPrep('Competition prep', 'Stage-ready conditioning (bikini / fitness)');
+
+  const FitnessGoal(this.label, this.description);
+  final String label;
+  final String description;
+}
+
+enum Sex { female, male }
+
+enum ActivityLevel {
+  sedentary('Mostly sitting', 'Desk job, < 5,000 steps', 1.2),
+  light('Lightly active', '5,000–7,500 steps', 1.375),
+  moderate('Moderately active', '7,500–10,000 steps', 1.55),
+  active('Very active', '10,000–15,000 steps or physical job', 1.725),
+  athlete('Athlete', '15,000+ steps, training twice a day', 1.9);
+
+  const ActivityLevel(this.label, this.description, this.factor);
+  final String label;
+  final String description;
+  final double factor;
+}
+
+enum Experience {
+  beginner('Beginner', 'Less than 1 year of consistent training'),
+  intermediate('Intermediate', '1–3 years'),
+  advanced('Advanced', '3+ years, follows a structured programme');
+
+  const Experience(this.label, this.description);
+  final String label;
+  final String description;
+}
+
+enum TrainingPlace { gym, home, both }
+
+enum DietStyle { omnivore, pescatarian, vegetarian, vegan, other }
+
+/// Answers from the onboarding questionnaire. Everything the AI coach needs
+/// to build a programme and set macros.
+class UserProfile {
+  final FitnessGoal goal;
+  final Sex sex;
+  final int age;
+  final double heightCm;
+  final double weightKg;
+  final double? targetWeightKg;
+  final ActivityLevel activity;
+  final Experience experience;
+  final int trainingDaysPerWeek;
+  final TrainingPlace place;
+  final double sleepHours;
+  final int stress; // 1–5
+  final DietStyle diet;
+  final int mealsPerDay;
+  final String allergies;
+  final String injuries;
+  final String notes;
+
+  const UserProfile({
+    required this.goal,
+    required this.sex,
+    required this.age,
+    required this.heightCm,
+    required this.weightKg,
+    this.targetWeightKg,
+    this.activity = ActivityLevel.light,
+    this.experience = Experience.beginner,
+    this.trainingDaysPerWeek = 3,
+    this.place = TrainingPlace.gym,
+    this.sleepHours = 7,
+    this.stress = 3,
+    this.diet = DietStyle.omnivore,
+    this.mealsPerDay = 3,
+    this.allergies = '',
+    this.injuries = '',
+    this.notes = '',
+  });
+
+  /// Mifflin–St Jeor.
+  double get bmr => 10 * weightKg + 6.25 * heightCm - 5 * age + (sex == Sex.male ? 5 : -161);
+
+  double get tdee => bmr * activity.factor;
+
+  /// Starting macro targets. The coach adjusts them weekly from real results.
+  MacroGoals recommendedGoals() {
+    final (kcalFactor, proteinPerKg) = switch (goal) {
+      FitnessGoal.loseFat => (0.80, 2.2),
+      FitnessGoal.recomposition => (0.93, 2.2),
+      FitnessGoal.leanGain => (1.08, 2.0),
+      FitnessGoal.bulk => (1.15, 1.8),
+      FitnessGoal.maintain => (1.0, 1.8),
+      FitnessGoal.competitionPrep => (0.75, 2.5),
+    };
+    final kcal = (tdee * kcalFactor / 10).round() * 10.0;
+    final protein = (weightKg * proteinPerKg).roundToDouble();
+    final minFat = weightKg * (goal == FitnessGoal.competitionPrep ? 0.6 : 0.8);
+    final fat = (kcal * 0.25 / 9).clamp(minFat, double.infinity).roundToDouble();
+    final carbs = ((kcal - protein * 4 - fat * 9) / 4).clamp(50.0, double.infinity).roundToDouble();
+    return MacroGoals(kcal: kcal, protein: protein, fat: fat, carbs: carbs);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'goal': goal.name,
+    'sex': sex.name,
+    'age': age,
+    'heightCm': heightCm,
+    'weightKg': weightKg,
+    'targetWeightKg': targetWeightKg,
+    'activity': activity.name,
+    'experience': experience.name,
+    'trainingDaysPerWeek': trainingDaysPerWeek,
+    'place': place.name,
+    'sleepHours': sleepHours,
+    'stress': stress,
+    'diet': diet.name,
+    'mealsPerDay': mealsPerDay,
+    'allergies': allergies,
+    'injuries': injuries,
+    'notes': notes,
+  };
+
+  factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
+    goal: FitnessGoal.values.byName(j['goal'] as String),
+    sex: Sex.values.byName(j['sex'] as String),
+    age: j['age'] as int,
+    heightCm: (j['heightCm'] as num).toDouble(),
+    weightKg: (j['weightKg'] as num).toDouble(),
+    targetWeightKg: (j['targetWeightKg'] as num?)?.toDouble(),
+    activity: ActivityLevel.values.byName(j['activity'] as String),
+    experience: Experience.values.byName(j['experience'] as String),
+    trainingDaysPerWeek: j['trainingDaysPerWeek'] as int,
+    place: TrainingPlace.values.byName(j['place'] as String),
+    sleepHours: (j['sleepHours'] as num).toDouble(),
+    stress: j['stress'] as int,
+    diet: DietStyle.values.byName(j['diet'] as String),
+    mealsPerDay: j['mealsPerDay'] as int,
+    allergies: j['allergies'] as String? ?? '',
+    injuries: j['injuries'] as String? ?? '',
+    notes: j['notes'] as String? ?? '',
+  );
+}

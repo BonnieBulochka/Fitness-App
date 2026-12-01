@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../data/providers.dart';
-import '../../services/coach_service.dart';
+import '../../models/coach.dart';
+import '../../services/coach_controller.dart';
+import '../../theme.dart';
 import '../../widgets/requires_registration.dart';
-
-final coachServiceProvider = Provider<CoachService>((ref) => MockCoachService());
 
 class CoachScreen extends ConsumerWidget {
   const CoachScreen({super.key});
@@ -34,19 +35,26 @@ class _Paywall extends ConsumerWidget {
       children: [
         Icon(Icons.workspace_premium, size: 64, color: t.colorScheme.primary),
         const SizedBox(height: 12),
-        Text('AI coach', textAlign: TextAlign.center, style: t.textTheme.headlineSmall),
+        Text('Your personal AI coach', textAlign: TextAlign.center, style: t.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        const Text(
+          'Coached the way champions are: 25 years of bikini-fitness coaching experience, every week.',
+          textAlign: TextAlign.center,
+        ),
         const SizedBox(height: 16),
         for (final f in const [
-          'Weekly review of your check-ins, photos, food and activity',
-          'Clear advice on what to change in your plan',
-          'Chat with your AI fitness coach any time',
-          'Optional life-coach conversations',
+          'A reply to every weekly check-in: photos, measurements, food, training, cardio and watch data',
+          'Macro and training adjustments you can apply in one tap',
+          'Chat with your coach any time',
+          'Optional life coach for motivation, stress and habits',
         ])
-          ListTile(leading: const Icon(Icons.check_circle_outline), title: Text(f)),
+          ListTile(
+            leading: Icon(Icons.check_circle, color: t.colorScheme.secondary),
+            title: Text(f),
+          ),
         const SizedBox(height: 16),
         FilledButton(
-          // PoC: toggles premium locally. Production: RevenueCat
-          // Purchases.purchasePackage(...) and entitlement check.
+          // PoC: toggles premium locally. Production: RevenueCat purchase + entitlement check.
           onPressed: () => ref.read(accountProvider.notifier).setPremium(true),
           child: const Text('Subscribe – €9.99 / month (demo)'),
         ),
@@ -70,38 +78,45 @@ class _CoachBody extends ConsumerStatefulWidget {
 }
 
 class _CoachBodyState extends ConsumerState<_CoachBody> {
-  WeeklyReview? _review;
   bool _lifeCoach = false;
+  bool _busy = false;
   final _input = TextEditingController();
-  final _messages = <(bool fromUser, String text)>[];
+  final _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    _loadReview();
+    // First visit: give a review straight away instead of an empty screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (ref.read(coachMessagesProvider).isEmpty && ref.read(checkInsProvider).isNotEmpty) _review();
+    });
   }
 
-  Future<void> _loadReview() async {
-    final weekAgo = dateOnly(DateTime.now()).subtract(const Duration(days: 7));
-    final review = await ref
-        .read(coachServiceProvider)
-        .weeklyReview(
-          CoachInput(
-            checkIns: ref.read(checkInsProvider),
-            lastWeekDiary: ref.read(diaryProvider).where((e) => !e.date.isBefore(weekAgo)).toList(),
-            goals: ref.read(goalsProvider),
-          ),
-        );
-    if (mounted) setState(() => _review = review);
+  Future<void> _run(Future<void> Function() body) async {
+    setState(() => _busy = true);
+    try {
+      await body();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.animateTo(
+            _scroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
   }
+
+  Future<void> _review() => _run(() => ref.read(coachControllerProvider).weeklyReview());
 
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty) return;
     _input.clear();
-    setState(() => _messages.add((true, text)));
-    final reply = await ref.read(coachServiceProvider).chat(text, lifeCoach: _lifeCoach);
-    if (mounted) setState(() => _messages.add((false, reply)));
+    await _run(() => ref.read(coachControllerProvider).ask(text, lifeCoach: _lifeCoach));
   }
 
   @override
@@ -131,60 +146,51 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
         ),
       );
     }
-    final r = _review;
+
+    final all = ref.watch(coachMessagesProvider);
+    final visible = all.where((m) => m.kind == CoachMessageKind.weeklyReview || m.lifeCoach == _lifeCoach).toList();
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.fitness_center), label: Text('Fitness coach')),
+              ButtonSegment(value: true, icon: Icon(Icons.self_improvement), label: Text('Life coach')),
+            ],
+            selected: {_lifeCoach},
+            onSelectionChanged: (s) => setState(() => _lifeCoach = s.first),
+          ),
+        ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              if (r == null)
-                const Center(child: CircularProgressIndicator())
-              else
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(r.headline, style: Theme.of(context).textTheme.titleMedium),
-                            const Spacer(),
-                            IconButton(icon: const Icon(Icons.refresh), onPressed: _loadReview),
-                          ],
-                        ),
-                        for (final o in r.observations) Text('• $o'),
-                        const SizedBox(height: 8),
-                        Text('Suggestions', style: Theme.of(context).textTheme.titleSmall),
-                        for (final s in r.suggestions) Text('→ $s'),
-                      ],
-                    ),
+              if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    _lifeCoach
+                        ? 'What\'s on your mind? Motivation, stress, habits – I\'m here.'
+                        : 'Submit your weekly check-in and I\'ll reply with a full review. Or ask me anything below.',
+                    textAlign: TextAlign.center,
                   ),
                 ),
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Fitness coach')),
-                  ButtonSegment(value: true, label: Text('Life coach')),
-                ],
-                selected: {_lifeCoach},
-                onSelectionChanged: (s) => setState(() => _lifeCoach = s.first),
-              ),
-              for (final (fromUser, text) in _messages)
+              for (final m in visible)
+                m.kind == CoachMessageKind.weeklyReview ? _ReviewCard(message: m) : _Bubble(message: m),
+              if (_busy)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Align(alignment: Alignment.centerLeft, child: Text('Coach is typing…')),
+                ),
+              if (!_lifeCoach)
                 Align(
-                  alignment: fromUser ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.all(12),
-                    constraints: const BoxConstraints(maxWidth: 300),
-                    decoration: BoxDecoration(
-                      color: fromUser
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : Theme.of(context).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(text),
+                  alignment: Alignment.center,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Get a review of my week now'),
+                    onPressed: _busy ? null : _review,
                   ),
                 ),
             ],
@@ -199,18 +205,118 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
                 Expanded(
                   child: TextField(
                     controller: _input,
+                    textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
                       hintText: _lifeCoach ? 'Talk to your life coach' : 'Ask your coach',
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
                     ),
                     onSubmitted: (_) => _send(),
                   ),
                 ),
-                IconButton(icon: const Icon(Icons.send), onPressed: _send),
+                IconButton.filled(icon: const Icon(Icons.send), onPressed: _busy ? null : _send),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Renders the coach's light markup: "## " headings and "• " bullets.
+class _RichCoachText extends StatelessWidget {
+  const _RichCoachText(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final line in text.split('\n'))
+          if (line.startsWith('## '))
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 2),
+              child: Text(line.substring(3), style: t.textTheme.titleSmall?.copyWith(color: t.colorScheme.primary)),
+            )
+          else if (line.isEmpty)
+            const SizedBox(height: 4)
+          else
+            Text(line),
+      ],
+    );
+  }
+}
+
+class _ReviewCard extends ConsumerWidget {
+  const _ReviewCard({required this.message});
+  final CoachMessage message;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context);
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: AppColors.pink.withValues(alpha: 0.5)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.auto_awesome, color: t.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Weekly review', style: t.textTheme.titleMedium)),
+                Text(DateFormat.MMMd().format(message.at), style: t.textTheme.labelSmall),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _RichCoachText(message.text),
+            if (message.proposedGoals != null) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                icon: const Icon(Icons.check),
+                label: Text('Apply new targets: ${message.proposedGoals!['kcal']!.round()} kcal'),
+                onPressed: () => ref.read(coachControllerProvider).applyGoals(message),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.message});
+  final CoachMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final mine = message.fromUser;
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(12),
+        constraints: const BoxConstraints(maxWidth: 300),
+        decoration: BoxDecoration(
+          color: mine ? cs.primary : cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(mine ? 18 : 4),
+            bottomRight: Radius.circular(mine ? 4 : 18),
+          ),
+        ),
+        child: Text(message.text, style: TextStyle(color: mine ? cs.onPrimary : null)),
+      ),
     );
   }
 }

@@ -36,9 +36,7 @@ void main() {
     test('logging food scales macros by grams', () async {
       final c = await _container();
       final oats = c.read(foodLibraryProvider.notifier).byId('std_oats')!;
-      c
-          .read(diaryProvider.notifier)
-          .log(day: DateTime(2026, 11, 29, 8), mealId: 'breakfast', food: oats, grams: 50);
+      c.read(diaryProvider.notifier).log(day: DateTime(2026, 11, 29, 8), mealId: 'breakfast', food: oats, grams: 50);
       final e = c.read(diaryProvider).single;
       expect(e.date, DateTime(2026, 11, 29));
       expect(e.macros.kcal, closeTo(189.5, 0.01));
@@ -95,29 +93,21 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final p = await SharedPreferences.getInstance();
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [localStoreProvider.overrideWithValue(LocalStore(p))],
-          child: const FitnessApp(),
-        ),
+        ProviderScope(overrides: [localStoreProvider.overrideWithValue(LocalStore(p))], child: const FitnessApp()),
       );
       await tester.tap(find.text('Continue as guest'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Create a free account to use the food diary'), findsOneWidget);
     });
 
-    testWidgets('register button stays disabled until documents are scrolled and consents given', (
-      tester,
-    ) async {
+    testWidgets('register button stays disabled until documents are scrolled and consents given', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.5;
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final p = await SharedPreferences.getInstance();
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [localStoreProvider.overrideWithValue(LocalStore(p))],
-          child: const FitnessApp(),
-        ),
+        ProviderScope(overrides: [localStoreProvider.overrideWithValue(LocalStore(p))], child: const FitnessApp()),
       );
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
@@ -127,8 +117,7 @@ void main() {
       await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'secret123');
 
       final outer = find.byType(Scrollable).first;
-      Future<void> reveal(String key) =>
-          tester.scrollUntilVisible(find.byKey(Key(key)), 200, scrollable: outer);
+      Future<void> reveal(String key) => tester.scrollUntilVisible(find.byKey(Key(key)), 200, scrollable: outer);
 
       FilledButton button() => tester.widget<FilledButton>(find.byKey(const Key('registerButton')));
       CheckboxListTile terms() => tester.widget<CheckboxListTile>(find.byKey(const Key('acceptTerms')));
@@ -160,38 +149,60 @@ void main() {
       await reveal('registerButton');
       await tester.tap(find.byKey(const Key('registerButton')));
       await tester.pumpAndSettle();
+      // Registration continues into the questionnaire, which can be skipped.
+      expect(find.text('What\'s your goal?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('skipQuestionnaire')));
+      await tester.pumpAndSettle();
       expect(find.text('Food diary'), findsOneWidget);
       expect(find.text('Breakfast'), findsOneWidget);
     });
 
-    testWidgets('completing a set starts a 2:00 rest countdown', (tester) async {
+    testWidgets('completing a set starts the rest countdown, a heavier set is a record', (tester) async {
       const routine = WorkoutRoutine(
         id: 'r',
         name: 'Legs',
-        exercises: [RoutineExercise(exerciseId: 'ex_squat', sets: 2, reps: 8)],
+        exercises: [RoutineExercise(exerciseId: 'ex_squat', sets: 2, reps: 8, weightKg: 60)],
       );
       SharedPreferences.setMockInitialValues({});
       final p = await SharedPreferences.getInstance();
+      final store = LocalStore(p);
+      await store.writeList('workout_logs', [
+        WorkoutLog(
+          id: 'old',
+          routineId: 'r',
+          routineName: 'Legs',
+          date: DateTime(2026, 11, 1),
+          sets: const [SetLog(exerciseId: 'ex_squat', reps: 8, weightKg: 60)],
+        ).toJson(),
+      ]);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [localStoreProvider.overrideWithValue(LocalStore(p))],
+          overrides: [localStoreProvider.overrideWithValue(store)],
           child: const MaterialApp(home: WorkoutSessionScreen(routine: routine)),
         ),
       );
-      expect(find.text('Set 1 of 2'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('completeSet')));
+      // All sets are listed up front, prefilled from last time.
+      expect(find.byKey(const Key('done_0_0')), findsOneWidget);
+      expect(find.byKey(const Key('done_0_1')), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const Key('kg_0_0'))).controller!.text, '60');
+
+      await tester.tap(find.byKey(const Key('done_0_0')));
       await tester.pump();
-      expect(find.text('Rest'), findsOneWidget);
       expect(find.byKey(const Key('restCountdown')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('restCountdown'))).data, anyOf('2:00', '1:59'));
 
-      await tester.tap(find.text('Skip rest'));
-      await tester.pump();
-      expect(find.text('Set 2 of 2'), findsOneWidget);
+      // Heavier than ever before -> personal record.
+      await tester.enterText(find.byKey(const Key('kg_0_1')), '65');
+      await tester.tap(find.byKey(const Key('done_0_1')));
+      await tester.pumpAndSettle();
+      expect(find.text('New personal record! 🎉'), findsOneWidget);
+      await tester.tap(find.text('Keep going 💪'));
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('completeSet')));
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('finishWorkout')));
+      await tester.pumpAndSettle();
       expect(find.text('Workout complete!'), findsOneWidget);
+      expect(find.textContaining('Heaviest ever: 65 kg'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

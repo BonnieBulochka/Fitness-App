@@ -10,6 +10,8 @@ class NotificationService {
 
   final _plugin = FlutterLocalNotificationsPlugin();
   static const _restId = 1001;
+  static const _checkInId = 2001;
+  static const _coachId = 3001;
   bool _ready = false;
 
   Future<void> init() async {
@@ -32,9 +34,10 @@ class NotificationService {
     await _plugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
-    await _plugin
-        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
-        ?.requestPermissions(alert: true, sound: true);
+    await _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.requestPermissions(
+      alert: true,
+      sound: true,
+    );
   });
 
   /// Notifications must never break a workout (e.g. permission denied, or no
@@ -84,5 +87,55 @@ class NotificationService {
 
   Future<void> cancelRest() => _guard(() async {
     if (_ready) await _plugin.cancel(id: _restId);
+  });
+
+  static const _remindersDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'reminders',
+      'Reminders',
+      channelDescription: 'Weekly check-in reminders and coach replies',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+    iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentSound: true),
+  );
+
+  /// Repeats every week on [weekday] (1 = Monday) at [hour]:[minute] local time.
+  ///
+  /// The time is converted to UTC once, so after a daylight-saving change it
+  /// can be an hour off until the reminder is saved again (opening the app
+  /// re-schedules it). Production: send it from the backend via FCM.
+  Future<void> scheduleWeeklyCheckIn({required int weekday, required int hour, required int minute}) =>
+      _guard(() async {
+        await init();
+        final now = DateTime.now();
+        var next = DateTime(now.year, now.month, now.day, hour, minute);
+        while (next.weekday != weekday || !next.isAfter(now)) {
+          next = next.add(const Duration(days: 1));
+        }
+        await _plugin.zonedSchedule(
+          id: _checkInId,
+          scheduledDate: tz.TZDateTime.from(next.toUtc(), tz.UTC),
+          notificationDetails: _remindersDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          title: 'Weekly check-in time 📸',
+          body: 'Weigh in, measure, take your front, side and back photos. Your coach is waiting!',
+        );
+      });
+
+  Future<void> cancelWeeklyCheckIn() => _guard(() async {
+    await init();
+    await _plugin.cancel(id: _checkInId);
+  });
+
+  Future<void> showCoachReply(String preview) => _guard(() async {
+    await init();
+    await _plugin.show(
+      id: _coachId,
+      title: 'Your coach replied to your check-in',
+      body: preview,
+      notificationDetails: _remindersDetails,
+    );
   });
 }

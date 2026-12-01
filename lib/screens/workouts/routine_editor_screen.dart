@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../models/workout.dart';
+import '../../widgets/technique_button.dart';
 import 'exercise_library_screen.dart';
 
 class RoutineEditorScreen extends ConsumerStatefulWidget {
@@ -102,6 +103,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                         Row(
                           children: [
                             Expanded(child: Text(ex.name, style: Theme.of(context).textTheme.titleMedium)),
+                            TechniqueButton(exercise: ex, compact: true),
                             IconButton(
                               icon: const Icon(Icons.close),
                               onPressed: () => setState(() => _items.removeAt(i)),
@@ -131,8 +133,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                                 value: item.durationSeconds ?? 45,
                                 min: 5,
                                 step: 5,
-                                onChanged: (v) =>
-                                    setState(() => _items[i] = item.copyWith(durationSeconds: v)),
+                                onChanged: (v) => setState(() => _items[i] = item.copyWith(durationSeconds: v)),
                               ),
                             _Stepper(
                               label: 'Rest (s)',
@@ -157,13 +158,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
 }
 
 class _Stepper extends StatelessWidget {
-  const _Stepper({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    this.min = 0,
-    this.step = 1,
-  });
+  const _Stepper({required this.label, required this.value, required this.onChanged, this.min = 0, this.step = 1});
 
   final String label;
   final int value;

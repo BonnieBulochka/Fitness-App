@@ -118,6 +118,8 @@ class MealSlot {
 
   const MealSlot({required this.id, required this.name, this.isDefault = false});
 
+  MealSlot rename(String newName) => MealSlot(id: id, name: newName, isDefault: isDefault);
+
   static const defaults = [
     MealSlot(id: 'breakfast', name: 'Breakfast', isDefault: true),
     MealSlot(id: 'lunch', name: 'Lunch', isDefault: true),

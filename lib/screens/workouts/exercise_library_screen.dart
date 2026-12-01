@@ -3,6 +3,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../data/seed_data.dart';
 import '../../models/workout.dart';
+import '../../widgets/technique_button.dart';
 
 /// Exercise library. With [pickMode], tapping an exercise pops it.
 class ExerciseLibraryScreen extends StatefulWidget {
@@ -57,7 +58,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               itemBuilder: (_, i) {
                 final e = list[i];
                 return ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.play_circle_outline)),
+                  leading: TechniqueButton(exercise: e, compact: true),
                   title: Text(e.name),
                   subtitle: Text('${e.muscleGroup} · ${e.equipment}${e.timed ? ' · timed' : ''}'),
                   trailing: widget.pickMode
@@ -103,19 +104,23 @@ class ExerciseDetailScreen extends StatelessWidget {
                       children: [
                         Icon(Icons.ondemand_video, size: 48),
                         SizedBox(height: 8),
-                        Text('Demo video coming soon'),
+                        Text('Our own clip is coming soon'),
                       ],
                     ),
                   )
                 : _ExerciseVideo(url: exercise.videoUrl!),
           ),
           const SizedBox(height: 16),
-          Text(
-            '${exercise.muscleGroup} · ${exercise.equipment}',
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
+          Text('${exercise.muscleGroup} · ${exercise.equipment}', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           Text(exercise.instructions, style: Theme.of(context).textTheme.bodyLarge),
+          const SizedBox(height: 16),
+          if (exercise.videoUrl == null)
+            FilledButton.icon(
+              icon: const Icon(Icons.play_circle_fill),
+              label: const Text('Watch technique videos'),
+              onPressed: () => openTechnique(context, exercise),
+            ),
         ],
       ),
     );

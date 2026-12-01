@@ -12,14 +12,15 @@ class LocalStore {
 
   final SharedPreferences _prefs;
 
+  bool has(String key) => _prefs.containsKey(key);
+
   List<Map<String, dynamic>> readList(String key) {
     final raw = _prefs.getString(key);
     if (raw == null) return [];
     return (jsonDecode(raw) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
-  Future<void> writeList(String key, List<Map<String, dynamic>> value) =>
-      _prefs.setString(key, jsonEncode(value));
+  Future<void> writeList(String key, List<Map<String, dynamic>> value) => _prefs.setString(key, jsonEncode(value));
 
   Map<String, dynamic>? readObject(String key) {
     final raw = _prefs.getString(key);

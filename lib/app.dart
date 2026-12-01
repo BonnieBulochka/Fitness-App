@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/providers.dart';
+import 'services/notification_service.dart';
+import 'theme.dart';
 import 'screens/coach/coach_screen.dart';
 import 'screens/diary/diary_screen.dart';
 import 'screens/onboarding/welcome_screen.dart';
 import 'screens/progress/progress_screen.dart';
-import 'screens/recipes/recipes_screen.dart';
+import 'screens/library/library_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/workouts/workouts_screen.dart';
 
@@ -22,38 +24,70 @@ class OnboardedNotifier extends Notifier<bool> {
 
 final onboardedProvider = NotifierProvider<OnboardedNotifier, bool>(OnboardedNotifier.new);
 
+/// Light / dark / follow the phone. Dark by default: it suits the neon style.
+class ThemeModeNotifier extends Notifier<ThemeMode> {
+  static const _key = 'theme_mode';
+  @override
+  ThemeMode build() {
+    final j = ref.read(localStoreProvider).readObject(_key);
+    return j == null ? ThemeMode.dark : ThemeMode.values.byName(j['mode'] as String);
+  }
+
+  void set(ThemeMode m) {
+    state = m;
+    ref.read(localStoreProvider).writeObject(_key, {'mode': m.name});
+  }
+}
+
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
+
 class FitnessApp extends ConsumerWidget {
   const FitnessApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final onboarded = ref.watch(onboardedProvider);
-    ThemeData theme(Brightness b) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E7D6B), brightness: b),
-      useMaterial3: true,
-    );
     return MaterialApp(
       title: 'Fitness App',
       debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: ref.watch(themeModeProvider),
       home: onboarded ? const HomeShell() : const WelcomeScreen(),
       routes: {'/settings': (_) => const SettingsScreen()},
     );
   }
 }
 
-class HomeShell extends StatefulWidget {
+/// Applies the weekly check-in reminder setting (registered users only).
+Future<void> syncCheckInReminder(WidgetRef ref) async {
+  final r = ref.read(checkInReminderProvider);
+  final n = NotificationService.instance;
+  if (ref.read(accountProvider).canTrack && r.enabled) {
+    await n.requestPermission();
+    await n.scheduleWeeklyCheckIn(weekday: r.weekday, hour: r.hour, minute: r.minute);
+  } else {
+    await n.cancelWeeklyCheckIn();
+  }
+}
+
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
+  ConsumerState<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
 
-  static const _pages = [DiaryScreen(), WorkoutsScreen(), ProgressScreen(), RecipesScreen(), CoachScreen()];
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => syncCheckInReminder(ref));
+  }
+
+  static const _pages = [DiaryScreen(), WorkoutsScreen(), ProgressScreen(), LibraryScreen(), CoachScreen()];
 
   @override
   Widget build(BuildContext context) {
@@ -79,9 +113,9 @@ class _HomeShellState extends State<HomeShell> {
             label: 'Progress',
           ),
           NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'Recipes',
+            icon: Icon(Icons.auto_stories_outlined),
+            selectedIcon: Icon(Icons.auto_stories),
+            label: 'Library',
           ),
           NavigationDestination(
             icon: Icon(Icons.psychology_outlined),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../models/account.dart';
 import 'legal_texts.dart';
+import 'questionnaire_screen.dart';
 
 /// Registration with mandatory, scroll-to-accept Terms and Privacy Notice and
 /// separate, granular consents. Pops `true` on success.
@@ -53,7 +54,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             marketing: _acceptMarketing,
           ),
         );
-    Navigator.of(context).pop(true);
+    // Straight into the questionnaire; the caller already sees success.
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const QuestionnaireScreen()), result: true);
   }
 
   @override
@@ -111,9 +113,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               key: const Key('acceptTerms'),
               value: _acceptTerms,
               onChanged: _termsRead && _privacyRead ? (v) => setState(() => _acceptTerms = v!) : null,
-              title: const Text(
-                'I accept the Terms and Conditions and have read the Privacy Notice (required)',
-              ),
+              title: const Text('I accept the Terms and Conditions and have read the Privacy Notice (required)'),
               controlAffinity: ListTileControlAffinity.leading,
             ),
             CheckboxListTile(
@@ -128,9 +128,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             CheckboxListTile(
               value: _acceptAi,
               onChanged: (v) => setState(() => _acceptAi = v!),
-              title: const Text(
-                'Send my data and photos to the AI provider for coaching feedback (optional)',
-              ),
+              title: const Text('Send my data and photos to the AI provider for coaching feedback (optional)'),
               controlAffinity: ListTileControlAffinity.leading,
             ),
             CheckboxListTile(
