@@ -11,6 +11,7 @@ import '../../services/health_service.dart';
 import '../onboarding/legal_texts.dart';
 import '../onboarding/questionnaire_screen.dart';
 import '../onboarding/register_screen.dart';
+import 'support_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -58,11 +59,24 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ListTile(
             leading: const Icon(Icons.flag_outlined),
-            title: const Text('Daily macro goals'),
+            title: const Text('Daily calories & macros'),
             subtitle: Text(
               '${goals.kcal.round()} kcal · P ${goals.protein.round()} g · C ${goals.carbs.round()} g · F ${goals.fat.round()} g',
             ),
             onTap: () => _editGoals(context, ref, goals),
+          ),
+          ListTile(
+            key: const Key('activityGoals'),
+            leading: const Icon(Icons.emoji_events_outlined),
+            title: const Text('My activity goals'),
+            subtitle: () {
+              final a = ref.watch(activityGoalsProvider);
+              return Text(
+                '${a.steps} steps · ${(a.waterMl / 1000).toStringAsFixed(1)} L water · '
+                '${a.workoutsPerWeek} workouts & ${a.cardioMinutesPerWeek} min cardio a week',
+              );
+            }(),
+            onTap: () => _editActivityGoals(context, ref),
           ),
           ListTile(
             leading: const Icon(Icons.watch_outlined),
@@ -132,6 +146,14 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ],
           ListTile(
+            key: const Key('support'),
+            leading: const Icon(Icons.support_agent),
+            title: const Text('Help & support'),
+            subtitle: const Text('FAQ and chat with our team'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportScreen())),
+          ),
+          ListTile(
             leading: const Icon(Icons.description_outlined),
             title: const Text('Terms and Conditions'),
             onTap: () => _showText(context, 'Terms and Conditions', termsText),
@@ -164,6 +186,53 @@ class SettingsScreen extends ConsumerWidget {
       ),
     ),
   );
+
+  Future<void> _editActivityGoals(BuildContext context, WidgetRef ref) async {
+    final a = ref.read(activityGoalsProvider);
+    final steps = TextEditingController(text: '${a.steps}');
+    final water = TextEditingController(text: (a.waterMl / 1000).toStringAsFixed(1));
+    final workouts = TextEditingController(text: '${a.workoutsPerWeek}');
+    final cardio = TextEditingController(text: '${a.cardioMinutesPerWeek}');
+    Widget field(TextEditingController c, String label, String suffix) => TextField(
+      controller: c,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(labelText: label, suffixText: suffix),
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('My activity goals'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            field(steps, 'Steps per day', 'steps'),
+            field(water, 'Water per day', 'L'),
+            field(workouts, 'Workouts per week', ''),
+            field(cardio, 'Cardio per week', 'min'),
+            const SizedBox(height: 8),
+            const Text('You get a congratulation every time you reach one.'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    int i(TextEditingController c, int fallback) => int.tryParse(c.text.trim()) ?? fallback;
+    final litres = double.tryParse(water.text.trim().replaceAll(',', '.'));
+    ref
+        .read(activityGoalsProvider.notifier)
+        .set(
+          ActivityGoals(
+            steps: i(steps, a.steps),
+            waterMl: litres == null ? a.waterMl : (litres * 1000).round(),
+            workoutsPerWeek: i(workouts, a.workoutsPerWeek),
+            cardioMinutesPerWeek: i(cardio, a.cardioMinutesPerWeek),
+          ),
+        );
+  }
 
   Future<void> _editGoals(BuildContext context, WidgetRef ref, MacroGoals g) async {
     final kcal = TextEditingController(text: g.kcal.round().toString());
@@ -238,8 +307,12 @@ class _ReminderTile extends ConsumerWidget {
       children: [
         SwitchListTile(
           secondary: const Icon(Icons.notifications_active_outlined),
-          title: const Text('Weekly check-in reminder'),
-          subtitle: Text(r.enabled ? 'Every ${_days[r.weekday - 1]} at ${time.format(context)}' : 'Off'),
+          title: const Text('Weekly check-in day'),
+          subtitle: Text(
+            r.enabled
+                ? 'Every ${_days[r.weekday - 1]} at ${time.format(context)} – reminder, and your coach reviews as soon as your photos and measurements are in'
+                : 'Reminder off',
+          ),
           value: r.enabled,
           onChanged: (v) => save(CheckInReminder(enabled: v, weekday: r.weekday, hour: r.hour, minute: r.minute)),
         ),

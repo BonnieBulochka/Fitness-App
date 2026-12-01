@@ -49,6 +49,7 @@ void loadDemoAccount(WidgetRef ref) {
           trainingDaysPerWeek: 4,
           sleepHours: 7,
           mealsPerDay: 4,
+          targetAreas: ['Rounder, bigger glutes', 'Tiny waist', 'Defined back / V-taper'],
           notes: 'Would love to do a bikini competition next year.',
         ),
       );
@@ -116,6 +117,15 @@ void loadDemoAccount(WidgetRef ref) {
         sleep: w.isEven ? 4 : 3,
         hunger: w < 3 ? 4 : 3,
         stress: w == 5 ? 4 : 2,
+        motivation: w == 5 ? 2 : 4,
+        digestion: 4,
+        soreness: w.isEven ? 3 : 2,
+        dietAdherence: w == 5 ? 3 : 4,
+        trainingAdherence: w == 5 ? 3 : 5,
+        wins: w == 7 ? 'New squat record and my jeans fit better' : '',
+        challenges: w == 7 ? 'Weekend snacking' : '',
+        avgSteps: 7200 + w * 250,
+        avgWaterMl: 2100 + w * 50,
         notes: switch (w) {
           0 => 'Starting point. Want to lose fat and keep strength.',
           5 => 'Busy week at work, missed one workout.',
@@ -258,6 +268,19 @@ void loadDemoAccount(WidgetRef ref) {
       if (!done.isDone(today.subtract(Duration(days: d)), meal)) done.toggle(today.subtract(Duration(days: d)), meal);
     }
   }
+
+  // ---- activity goals, steps and water for the last 14 days
+  ref
+      .read(activityGoalsProvider.notifier)
+      .set(const ActivityGoals(steps: 10000, waterMl: 2500, workoutsPerWeek: 4, cardioMinutesPerWeek: 120));
+  final steps = ref.read(stepsProvider.notifier), water = ref.read(waterProvider.notifier);
+  for (var d = 1; d < 14; d++) {
+    final day = today.subtract(Duration(days: d));
+    steps.set(day, 6500 + (d * 1373) % 5200);
+    water.set(day, 1750 + (d * 250) % 1250);
+  }
+  water.set(today, 1250);
+  steps.set(today, 6840);
 
   ref.read(onboardedProvider.notifier).done();
 }

@@ -1,3 +1,4 @@
+import '../data/providers.dart' show ActivityGoals;
 import '../models/coach.dart';
 import '../models/food.dart';
 import '../models/profile.dart';
@@ -54,6 +55,9 @@ class CoachContext {
   final int mealsCompleted; // last 7 days
   final List<WorkoutLog> workouts; // all, for progress
   final List<CardioSession> cardio; // last 7 days
+  final List<int> steps; // last 7 days
+  final List<int> waterMl; // last 7 days
+  final ActivityGoals activityGoals;
   final DateTime now;
 
   const CoachContext({
@@ -66,7 +70,20 @@ class CoachContext {
     required this.workouts,
     required this.cardio,
     required this.now,
+    this.steps = const [],
+    this.waterMl = const [],
+    this.activityGoals = const ActivityGoals(),
   });
+
+  int? get avgSteps {
+    final d = steps.where((s) => s > 0);
+    return d.isEmpty ? null : d.reduce((a, b) => a + b) ~/ d.length;
+  }
+
+  int? get avgWaterMl {
+    final d = waterMl.where((s) => s > 0);
+    return d.isEmpty ? null : d.reduce((a, b) => a + b) ~/ d.length;
+  }
 
   DateTime get weekStart => DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
   List<WorkoutLog> get workoutsThisWeek => workouts.where((w) => !w.date.isBefore(weekStart)).toList();
@@ -96,6 +113,9 @@ class CoachContext {
     'mealsCompleted': mealsCompleted,
     'workouts': workouts.map((w) => w.toJson()).toList(),
     'cardio': cardio.map((c) => c.toJson()).toList(),
+    'steps': steps,
+    'waterMl': waterMl,
+    'activityGoals': activityGoals.toJson(),
   };
 }
 
@@ -185,6 +205,16 @@ class MockCoachService implements CoachService {
         '• Average ${kcal.round()} kcal (target ${c.goals.kcal.round()}), protein ${protein.round()} g '
         '(target ${c.goals.protein.round()}), carbs ${(total.carbs / days).round()} g, fat ${(total.fat / days).round()} g.',
       );
+      final water = c.avgWaterMl;
+      if (water != null) {
+        out.writeln(
+          '• Water: ${(water / 1000).toStringAsFixed(1)} L a day (goal ${(c.activityGoals.waterMl / 1000).toStringAsFixed(1)} L).',
+        );
+        if (water < c.activityGoals.waterMl * 0.8) {
+          plan.add('Drink a big glass of water with every meal – you are short on hydration.');
+        }
+      }
+      if (last?.dietAdherence != null) out.writeln('• You rated your nutrition adherence ${last!.dietAdherence}/5.');
       if (protein < c.goals.protein * 0.9) {
         out.writeln('• Protein is short. It protects your muscle – this is non-negotiable in my teams.');
         plan.add(
@@ -227,6 +257,10 @@ class MockCoachService implements CoachService {
     if (last?.avgActiveKcal != null) {
       out.writeln('• Watch: ${last!.avgActiveKcal!.round()} active kcal per day on average.');
     }
+    final steps = c.avgSteps;
+    if (steps != null) {
+      out.writeln('• Steps: $steps a day on average (goal ${c.activityGoals.steps}).');
+    }
     out.writeln();
 
     // ---- recovery
@@ -235,6 +269,25 @@ class MockCoachService implements CoachService {
       out.writeln(
         '• Energy ${last.energy ?? '–'}/5 · sleep ${last.sleep ?? '–'}/5 · hunger ${last.hunger ?? '–'}/5 · stress ${last.stress ?? '–'}/5.',
       );
+      if (last.motivation != null || last.digestion != null || last.soreness != null) {
+        out.writeln(
+          '• Motivation ${last.motivation ?? '–'}/5 · digestion ${last.digestion ?? '–'}/5 · soreness ${last.soreness ?? '–'}/5.',
+        );
+      }
+      if ((last.digestion ?? 3) <= 2) {
+        out.writeln('• Digestion is off: more water and fibre, fewer sweeteners; tell me if it continues.');
+      }
+      if ((last.soreness ?? 3) >= 4) {
+        plan.add('Soreness is high: keep the weights, drop one set per exercise this week and walk on rest days.');
+      }
+      if ((last.motivation ?? 3) <= 2) {
+        out.writeln('• Motivation dips are normal. Small wins: hit your protein and steps, nothing more, for 3 days.');
+      }
+      if (last.cyclePhase == 'Luteal / PMS' || last.cyclePhase == 'Period') {
+        out.writeln(
+          '• Cycle: ${last.cyclePhase} – expect 0.5–1.5 kg of water on the scale. Judge the trend next week, not today.',
+        );
+      }
       if ((last.sleep ?? 3) <= 2) {
         plan.add('Sleep: lights out 30 minutes earlier, no screens in bed. Recovery is where you change.');
       }
@@ -262,6 +315,16 @@ class MockCoachService implements CoachService {
     out.writeln();
 
     // ---- notes
+    if (last != null && (last.wins.isNotEmpty || last.challenges.isNotEmpty)) {
+      out.writeln('## Wins & challenges');
+      if (last.wins.isNotEmpty) {
+        out.writeln('• Win: “${last.wins}” – that\'s exactly the kind of progress that sticks. 🙌');
+      }
+      if (last.challenges.isNotEmpty) {
+        out.writeln('• Challenge: “${last.challenges}” – ${_replyToNote(last.challenges)}');
+      }
+      out.writeln();
+    }
     if (last != null && last.notes.isNotEmpty) {
       out.writeln('## Your notes');
       out.writeln('“${last.notes}”');
@@ -295,7 +358,11 @@ class MockCoachService implements CoachService {
     } else if (ratePct != null && onTrack == false) {
       plan.add('Before changing calories, give me 6/7 days on target – adherence first, then we adjust.');
     }
-    if (goal == FitnessGoal.loseFat && (last?.avgActiveKcal ?? 400) < 350) {
+    if (steps != null && steps < c.activityGoals.steps * 0.85) {
+      plan.add(
+        'Steps: you averaged $steps – aim for ${c.activityGoals.steps}. Two 15-minute walks after meals close the gap.',
+      );
+    } else if (goal == FitnessGoal.loseFat && (last?.avgActiveKcal ?? 400) < 350) {
       plan.add('Add 2,000 steps a day – the cheapest fat loss tool there is.');
     }
 

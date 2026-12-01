@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/providers.dart';
+import 'services/coach_controller.dart';
 import 'services/notification_service.dart';
 import 'theme.dart';
 import 'screens/coach/coach_screen.dart';
@@ -84,7 +85,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => syncCheckInReminder(ref));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      syncCheckInReminder(ref);
+      ref.read(coachControllerProvider).reviewPendingCheckIn();
+    });
   }
 
   static const _pages = [DiaryScreen(), WorkoutsScreen(), ProgressScreen(), LibraryScreen(), CoachScreen()];

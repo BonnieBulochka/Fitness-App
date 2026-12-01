@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../data/providers.dart';
 import '../../widgets/requires_registration.dart';
+import '../../services/achievements.dart';
 import 'cardio_screen.dart';
 import 'exercise_library_screen.dart';
 import 'routine_editor_screen.dart';
@@ -56,9 +57,12 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> with SingleTick
               heroTag: null,
               icon: const Icon(Icons.add),
               label: Text(cardio ? 'Log cardio' : 'New routine'),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => cardio ? const CardioFormScreen() : const RoutineEditorScreen()),
-              ),
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => cardio ? const CardioFormScreen() : const RoutineEditorScreen()),
+                );
+                if (context.mounted) await celebrateGoals(context, ref);
+              },
             ),
       body: TabBarView(
         controller: _tabs,
@@ -140,9 +144,11 @@ class _RoutineList extends ConsumerWidget {
                         icon: const Icon(Icons.play_arrow),
                         onPressed: r.exercises.isEmpty
                             ? null
-                            : () =>
-                                  Navigator.of(context)
-                                      .push(MaterialPageRoute(builder: (_) => WorkoutSessionScreen(routine: r))),
+                            : () async {
+                                await Navigator.of(context)
+                                    .push(MaterialPageRoute(builder: (_) => WorkoutSessionScreen(routine: r)));
+                                if (context.mounted) await celebrateGoals(context, ref);
+                              },
                       ),
                     ],
                   ),

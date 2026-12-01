@@ -7,14 +7,18 @@ import '../../models/food.dart';
 import '../../services/label_scanner.dart';
 import '../../services/open_food_facts.dart';
 import 'barcode_scan_screen.dart';
+import 'portion_dialog.dart';
 import 'product_form_screen.dart';
 
 /// Food library. With [logToMealId] set, choosing a food logs it to that meal
 /// on the selected day.
 class FoodSearchScreen extends ConsumerStatefulWidget {
-  const FoodSearchScreen({super.key, this.logToMealId});
+  const FoodSearchScreen({super.key, this.logToMealId, this.pickOnly = false});
 
   final String? logToMealId;
+
+  /// Just pick a food and pop it (used by the meal scanner).
+  final bool pickOnly;
 
   @override
   ConsumerState<FoodSearchScreen> createState() => _FoodSearchScreenState();
@@ -29,7 +33,11 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
     final foods = ref.watch(foodLibraryProvider);
     final q = _query.toLowerCase();
     final results = foods.where((f) => q.isEmpty || f.displayName.toLowerCase().contains(q)).toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+      ..sort((a, b) {
+        // Names starting with the query first ("kiwi" before "Kiwi juice drink").
+        final sa = a.name.toLowerCase().startsWith(q) ? 0 : 1, sb = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+        return sa != sb ? sa - sb : a.name.compareTo(b.name);
+      });
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.logToMealId == null ? 'Food library' : 'Add food')),
@@ -80,7 +88,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                 return ListTile(
                   title: Text(f.displayName),
                   subtitle: Text(
-                    '${f.per100g.kcal.round()} kcal · P ${f.per100g.protein} · C ${f.per100g.carbs} · F ${f.per100g.fat} per 100 g',
+                    '${f.listMacros.kcal.round()} kcal · P ${_g(f.listMacros.protein)} · C ${_g(f.listMacros.carbs)} · F ${_g(f.listMacros.fat)} ${f.basisLabel}',
                   ),
                   trailing: f.source == FoodSource.standard
                       ? null
@@ -97,40 +105,19 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
   }
 
   Future<void> _choose(FoodItem food) async {
+    if (widget.pickOnly) return Navigator.of(context).pop(food);
     final mealId = widget.logToMealId;
     if (mealId == null) {
       if (food.source != FoodSource.standard) await _openForm(food);
       return;
     }
-    final grams = await _askPortion(food);
-    if (grams == null || !mounted) return;
+    final portion = await askPortion(context, food);
+    if (portion == null || !mounted) return;
+    final (amount, unit) = portion;
     ref
         .read(diaryProvider.notifier)
-        .log(day: ref.read(selectedDayProvider), mealId: mealId, food: food, grams: grams);
+        .log(day: ref.read(selectedDayProvider), mealId: mealId, food: food, amount: amount, unit: unit);
     Navigator.of(context).pop();
-  }
-
-  Future<double?> _askPortion(FoodItem food) {
-    final controller = TextEditingController(text: '100');
-    return showDialog<double>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(food.displayName),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Amount', suffixText: 'g'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, double.tryParse(controller.text.replaceAll(',', '.'))),
-            child: const Text('Log'),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Opens the product form; when a product is saved and we are logging, log it.
@@ -144,8 +131,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
   }
 
   Future<void> _scanBarcode() async {
-    final code = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => const BarcodeScanScreen()));
+    final code = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const BarcodeScanScreen()));
     if (code == null || !mounted) return;
 
     final existing = ref.read(foodLibraryProvider.notifier).byBarcode(code);
@@ -191,13 +177,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
       final parsed = await LabelScanner().scanImage(photo.path);
       if (!mounted) return;
       await _openForm(
-        FoodItem(
-          id: newId('food'),
-          name: '',
-          barcode: barcode,
-          source: FoodSource.scanned,
-          per100g: parsed.toMacros(),
-        ),
+        FoodItem(id: newId('food'), name: '', barcode: barcode, source: FoodSource.scanned, per100g: parsed.toMacros()),
         note: parsed.isEmpty
             ? 'Could not read the label. Please enter the values per 100 g.'
             : 'Values read from the label. Please check and correct them before saving.',
@@ -207,3 +187,5 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
     }
   }
 }
+
+String _g(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);

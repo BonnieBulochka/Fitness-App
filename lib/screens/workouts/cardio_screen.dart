@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 
 import '../../data/providers.dart';
 import '../../models/workout.dart';
+import '../../services/achievements.dart';
+import '../../services/health_service.dart';
 import '../../theme.dart';
 
 IconData cardioIcon(CardioType t) => switch (t) {
@@ -65,6 +67,15 @@ class CardioList extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            key: const Key('importWatch'),
+            icon: const Icon(Icons.watch),
+            label: const Text('Import from watch / Health'),
+            onPressed: () => _importFromWatch(context, ref),
           ),
         ),
         if (sessions.isEmpty)
@@ -261,4 +272,73 @@ class _CardioFormScreenState extends ConsumerState<CardioFormScreen> {
       ),
     );
   }
+}
+
+/// Reads cardio workouts from Apple Health / Health Connect (last 30 days)
+/// and lets the user pick which ones to add.
+Future<void> _importFromWatch(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  List<CardioSession> found;
+  try {
+    if (!await HealthService.instance.connect()) throw Exception('access not granted');
+    found = await HealthService.instance.cardioSince(DateTime.now().subtract(const Duration(days: 30)));
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Could not read workouts: $e')));
+    return;
+  }
+  final known = ref.read(cardioProvider).map((c) => c.id).toSet();
+  final fresh = found.where((c) => !known.contains(c.id)).toList();
+  if (fresh.isEmpty) {
+    messenger.showSnackBar(const SnackBar(content: Text('No new cardio workouts from the last 30 days')));
+    return;
+  }
+  if (!context.mounted) return;
+  final chosen = await showDialog<List<CardioSession>>(
+    context: context,
+    builder: (_) => _ImportDialog(sessions: fresh),
+  );
+  if (chosen == null || chosen.isEmpty) return;
+  final n = ref.read(cardioProvider.notifier);
+  for (final c in chosen) {
+    n.upsert(c);
+  }
+  messenger.showSnackBar(SnackBar(content: Text('${chosen.length} workout(s) imported')));
+  if (context.mounted) await celebrateGoals(context, ref);
+}
+
+class _ImportDialog extends StatefulWidget {
+  const _ImportDialog({required this.sessions});
+  final List<CardioSession> sessions;
+
+  @override
+  State<_ImportDialog> createState() => _ImportDialogState();
+}
+
+class _ImportDialogState extends State<_ImportDialog> {
+  late final _selected = {...widget.sessions};
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Workouts from your watch'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final s in widget.sessions)
+            CheckboxListTile(
+              dense: true,
+              value: _selected.contains(s),
+              secondary: Icon(cardioIcon(s.type)),
+              title: Text(s.type.label),
+              subtitle: Text('${DateFormat.MMMEd().format(s.date)} · ${s.minutes} min · ${s.kcal.round()} kcal'),
+              onChanged: (v) => setState(() => v! ? _selected.add(s) : _selected.remove(s)),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: () => Navigator.pop(context, _selected.toList()), child: const Text('Import')),
+    ],
+  );
 }

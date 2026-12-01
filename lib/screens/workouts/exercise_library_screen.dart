@@ -91,51 +91,29 @@ class ExerciseDetailScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           AspectRatio(
-            aspectRatio: 16 / 9,
-            child: exercise.videoUrl == null
-                ? Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.ondemand_video, size: 48),
-                        SizedBox(height: 8),
-                        Text('Our own clip is coming soon'),
-                      ],
-                    ),
-                  )
-                : _ExerciseVideo(url: exercise.videoUrl!),
+            aspectRatio: 4 / 3,
+            child: TechniqueView(exercise: exercise),
           ),
           const SizedBox(height: 16),
           Text('${exercise.muscleGroup} · ${exercise.equipment}', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           Text(exercise.instructions, style: Theme.of(context).textTheme.bodyLarge),
           const SizedBox(height: 16),
-          if (exercise.videoUrl == null)
-            FilledButton.icon(
-              icon: const Icon(Icons.play_circle_fill),
-              label: const Text('Watch technique videos'),
-              onPressed: () => openTechnique(context, exercise),
-            ),
         ],
       ),
     );
   }
 }
 
-class _ExerciseVideo extends StatefulWidget {
-  const _ExerciseVideo({required this.url});
+class ExerciseVideo extends StatefulWidget {
+  const ExerciseVideo({super.key, required this.url});
   final String url;
 
   @override
-  State<_ExerciseVideo> createState() => _ExerciseVideoState();
+  State<ExerciseVideo> createState() => _ExerciseVideoState();
 }
 
-class _ExerciseVideoState extends State<_ExerciseVideo> {
+class _ExerciseVideoState extends State<ExerciseVideo> {
   late final VideoPlayerController _c;
 
   @override

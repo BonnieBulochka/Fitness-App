@@ -87,14 +87,6 @@ class WorkoutRoutine {
   );
 }
 
-extension ExerciseTechnique on Exercise {
-  /// Our own hosted clip when it exists; until then a search for a technique
-  /// video so the user can always check form before starting.
-  Uri get techniqueUri => videoUrl != null
-      ? Uri.parse(videoUrl!)
-      : Uri.https('www.youtube.com', '/results', {'search_query': '$name proper form technique'});
-}
-
 /// One performed set.
 class SetLog {
   final String exerciseId;

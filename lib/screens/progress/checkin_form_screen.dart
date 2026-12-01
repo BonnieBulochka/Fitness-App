@@ -24,7 +24,9 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
   late DateTime _date;
   late final TextEditingController _weight, _waist, _hips, _arm, _thigh, _notes;
   late Map<PhotoPose, String> _photos;
-  late int _energy, _sleep, _hunger, _stress;
+  late int _energy, _sleep, _hunger, _stress, _motivation, _digestion, _soreness, _diet, _training;
+  late final TextEditingController _wins, _challenges;
+  String? _cycle;
   double? _activeKcal;
   bool _loadingHealth = false;
 
@@ -45,7 +47,33 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
     _sleep = c?.sleep ?? 3;
     _hunger = c?.hunger ?? 3;
     _stress = c?.stress ?? 3;
+    _motivation = c?.motivation ?? 3;
+    _digestion = c?.digestion ?? 3;
+    _soreness = c?.soreness ?? 3;
+    _diet = c?.dietAdherence ?? 3;
+    _training = c?.trainingAdherence ?? 3;
+    _cycle = c?.cyclePhase;
+    _wins = TextEditingController(text: c?.wins ?? '');
+    _challenges = TextEditingController(text: c?.challenges ?? '');
     _activeKcal = c?.avgActiveKcal;
+  }
+
+  /// Average steps and water over the 7 days before the check-in date.
+  (int?, int?) _weekAverages() {
+    final steps = ref.read(stepsProvider.notifier), water = ref.read(waterProvider.notifier);
+    var s = 0, w = 0, sd = 0, wd = 0;
+    for (var i = 0; i < 7; i++) {
+      final d = _date.subtract(Duration(days: i));
+      if (steps.of(d) > 0) {
+        s += steps.of(d);
+        sd++;
+      }
+      if (water.of(d) > 0) {
+        w += water.of(d);
+        wd++;
+      }
+    }
+    return (sd == 0 ? null : s ~/ sd, wd == 0 ? null : w ~/ wd);
   }
 
   double? _n(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.'));
@@ -109,6 +137,7 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
   }
 
   void _save() {
+    final (avgSteps, avgWater) = _weekAverages();
     final checkIn = CheckIn(
       id: widget.existing?.id ?? newId('checkin'),
       date: _date,
@@ -122,18 +151,40 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
       sleep: _sleep,
       hunger: _hunger,
       stress: _stress,
+      motivation: _motivation,
+      digestion: _digestion,
+      soreness: _soreness,
+      dietAdherence: _diet,
+      trainingAdherence: _training,
+      cyclePhase: _cycle,
+      wins: _wins.text.trim(),
+      challenges: _challenges.text.trim(),
       notes: _notes.text.trim(),
       avgActiveKcal: _activeKcal,
+      avgSteps: avgSteps,
+      avgWaterMl: avgWater,
     );
     ref.read(checkInsProvider.notifier).upsert(checkIn);
-    // A new check-in gets a coach reply (premium + AI consent), like a real
-    // coach answering on check-in day. Runs after this screen closes.
+    // The coach reviews automatically once the required data is in.
     final coach = ref.read(coachControllerProvider);
-    if (widget.existing == null && coach.available) {
-      coach.weeklyReview(forCheckIn: checkIn, notify: true);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Check-in sent. Your coach is reviewing it – see the Coach tab.')));
+    if (coach.available) {
+      final missing = checkIn.missingForReview;
+      final messenger = ScaffoldMessenger.of(context);
+      if (missing.isEmpty) {
+        if (!coach.hasReviewFor(checkIn.id)) {
+          coach.weeklyReview(forCheckIn: checkIn, notify: true);
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Check-in complete! Your coach is reviewing it – see the Coach tab.')),
+          );
+        }
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 5),
+            content: Text('Saved. Your coach reviews it as soon as you add: ${missing.join(', ')}.'),
+          ),
+        );
+      }
     }
     Navigator.of(context).pop();
   }
@@ -145,22 +196,39 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(labelText: label, suffixText: unit),
     );
-    Widget rating(String label, int value, ValueChanged<int> onChanged) => Row(
+    Widget rating(String label, int value, ValueChanged<int> onChanged, String low, String high) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 72, child: Text(label)),
-        Expanded(
-          child: Slider(
-            value: value.toDouble(),
-            min: 1,
-            max: 5,
-            divisions: 4,
-            label: '$value',
-            onChanged: (v) => onChanged(v.round()),
+        Row(
+          children: [
+            SizedBox(width: 110, child: Text(label)),
+            Expanded(
+              child: Slider(
+                value: value.toDouble(),
+                min: 1,
+                max: 5,
+                divisions: 4,
+                label: '$value',
+                onChanged: (v) => onChanged(v.round()),
+              ),
+            ),
+            Text('$value/5'),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 110, right: 32),
+          child: Row(
+            children: [
+              Text(low, style: Theme.of(context).textTheme.labelSmall),
+              const Spacer(),
+              Text(high, style: Theme.of(context).textTheme.labelSmall),
+            ],
           ),
         ),
-        Text('$value/5'),
+        const SizedBox(height: 4),
       ],
     );
+    final female = ref.read(profileProvider)?.sex.name != 'male';
 
     return Scaffold(
       appBar: AppBar(
@@ -219,14 +287,51 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
           ),
           const SizedBox(height: 16),
           Text('How was your week?', style: Theme.of(context).textTheme.titleMedium),
-          rating('Energy', _energy, (v) => setState(() => _energy = v)),
-          rating('Sleep', _sleep, (v) => setState(() => _sleep = v)),
-          rating('Hunger', _hunger, (v) => setState(() => _hunger = v)),
-          rating('Stress', _stress, (v) => setState(() => _stress = v)),
+          rating('Energy', _energy, (v) => setState(() => _energy = v), 'exhausted', 'full of energy'),
+          rating('Sleep quality', _sleep, (v) => setState(() => _sleep = v), 'very poor', 'great'),
+          rating('Hunger', _hunger, (v) => setState(() => _hunger = v), 'never hungry', 'always hungry'),
+          rating('Stress', _stress, (v) => setState(() => _stress = v), 'relaxed', 'very stressed'),
+          rating('Motivation', _motivation, (v) => setState(() => _motivation = v), 'struggling', 'fired up'),
+          rating('Digestion', _digestion, (v) => setState(() => _digestion = v), 'bloated / issues', 'perfect'),
+          rating('Muscle soreness', _soreness, (v) => setState(() => _soreness = v), 'none', 'very sore'),
+          const SizedBox(height: 8),
+          Text('How closely did you follow the plan?', style: Theme.of(context).textTheme.titleMedium),
+          rating('Nutrition', _diet, (v) => setState(() => _diet = v), 'off plan', '100 %'),
+          rating('Training', _training, (v) => setState(() => _training = v), 'missed most', 'all sessions'),
+          if (female) ...[
+            const SizedBox(height: 8),
+            Text('Cycle phase this week (optional)', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final p in const ['Period', 'Follicular', 'Ovulation', 'Luteal / PMS', 'Not tracking'])
+                  ChoiceChip(
+                    label: Text(p),
+                    selected: _cycle == p,
+                    onSelected: (on) => setState(() => _cycle = on ? p : null),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: _wins,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Biggest win this week'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _challenges,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Biggest challenge'),
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: _notes,
             maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Notes for your coach'),
+            decoration: const InputDecoration(labelText: 'Questions or anything else for your coach'),
           ),
           const SizedBox(height: 16),
           Card(

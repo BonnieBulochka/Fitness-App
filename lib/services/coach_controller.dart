@@ -21,6 +21,20 @@ class CoachController {
     return a.canTrack && a.premium && (a.consent?.aiProcessing ?? false);
   }
 
+  bool hasReviewFor(String checkInId) =>
+      _ref.read(coachMessagesProvider).any((m) => m.checkInId == checkInId && m.kind == CoachMessageKind.weeklyReview);
+
+  /// Reviews the latest check-in if it has all required data and no review
+  /// yet (e.g. photos were added later). Called when the app opens.
+  Future<void> reviewPendingCheckIn() async {
+    final all = _ref.read(checkInsProvider);
+    if (!available || all.isEmpty) return;
+    final last = all.last;
+    if (last.missingForReview.isEmpty && !hasReviewFor(last.id)) {
+      await weeklyReview(forCheckIn: last, notify: true);
+    }
+  }
+
   CoachContext buildContext() {
     final now = DateTime.now();
     final weekStart = dateOnly(now).subtract(const Duration(days: 6));
@@ -42,6 +56,9 @@ class CoachController {
       mealsCompleted: completed,
       workouts: _ref.read(workoutLogsProvider),
       cardio: _ref.read(cardioProvider).where((s) => !s.date.isBefore(weekStart)).toList(),
+      steps: [for (var d = 0; d < 7; d++) _ref.read(stepsProvider.notifier).of(weekStart.add(Duration(days: d)))],
+      waterMl: [for (var d = 0; d < 7; d++) _ref.read(waterProvider.notifier).of(weekStart.add(Duration(days: d)))],
+      activityGoals: _ref.read(activityGoalsProvider),
       now: now,
     );
   }

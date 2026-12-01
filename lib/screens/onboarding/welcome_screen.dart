@@ -20,7 +20,12 @@ class WelcomeScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              Icon(Icons.fitness_center, size: 72, color: t.colorScheme.primary),
+              Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(36),
+                  child: Image.asset('assets/icon/bonnie.png', width: 140, height: 140),
+                ),
+              ),
               const SizedBox(height: 16),
               Text('Fitness App', textAlign: TextAlign.center, style: t.textTheme.headlineMedium),
               const SizedBox(height: 8),

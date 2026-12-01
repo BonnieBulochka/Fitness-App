@@ -7,7 +7,10 @@ import '../../models/food.dart';
 import '../../theme.dart';
 import '../../widgets/macro_rings.dart';
 import '../../widgets/requires_registration.dart';
+import '../../services/achievements.dart';
+import '../../services/health_service.dart';
 import '../foods/food_search_screen.dart';
+import '../foods/meal_scan_screen.dart';
 
 class DiaryScreen extends ConsumerWidget {
   const DiaryScreen({super.key});
@@ -18,16 +21,51 @@ class DiaryScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Food diary'),
         actions: [
-          IconButton(
-            tooltip: 'Food library',
-            icon: const Icon(Icons.local_grocery_store_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FoodSearchScreen())),
-          ),
+          if (ref.watch(accountProvider).canTrack) ...[
+            IconButton(
+              key: const Key('mealScan'),
+              tooltip: 'Scan a meal (AI)',
+              icon: const Icon(Icons.photo_camera_outlined),
+              onPressed: () => _pickMealThen(context, ref, (mealId) => MealScanScreen(mealId: mealId)),
+            ),
+            IconButton(
+              key: const Key('addFood'),
+              tooltip: 'Add food',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: () => _pickMealThen(context, ref, (mealId) => FoodSearchScreen(logToMealId: mealId)),
+            ),
+          ] else
+            IconButton(
+              tooltip: 'Food library',
+              icon: const Icon(Icons.menu_book_outlined),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FoodSearchScreen())),
+            ),
           const ProfileButton(),
         ],
       ),
       body: const RequiresRegistration(feature: 'the food diary', child: _DiaryBody()),
     );
+  }
+}
+
+/// Asks which meal, then opens [screen] for it.
+Future<void> _pickMealThen(BuildContext context, WidgetRef ref, Widget Function(String mealId) screen) async {
+  final slots = ref.read(mealSlotsProvider);
+  final mealId = await showModalBottomSheet<String>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(title: Text('Add to which meal?', style: Theme.of(ctx).textTheme.titleMedium)),
+          for (final m in slots)
+            ListTile(leading: const Icon(Icons.restaurant), title: Text(m.name), onTap: () => Navigator.pop(ctx, m.id)),
+        ],
+      ),
+    ),
+  );
+  if (mealId != null && context.mounted) {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen(mealId)));
   }
 }
 
@@ -94,6 +132,7 @@ class _DiaryBody extends ConsumerWidget {
             ),
           ),
         ),
+        _Trackers(day: day),
         for (final slot in slots)
           _MealCard(slot: slot, day: day, entries: entries.where((e) => e.mealId == slot.id).toList()),
         if (orphans.isNotEmpty)
@@ -138,7 +177,7 @@ Future<String?> _askName(BuildContext context, {required String title, String hi
   return name == null || name.isEmpty ? null : name;
 }
 
-enum _MealAction { rename, remove }
+enum _MealAction { copy, rename, remove }
 
 class _MealCard extends ConsumerWidget {
   const _MealCard({required this.slot, required this.day, required this.entries, this.editable = true});
@@ -204,6 +243,7 @@ class _MealCard extends ConsumerWidget {
                     tooltip: 'Meal options',
                     onSelected: (a) => _onAction(context, ref, a),
                     itemBuilder: (_) => const [
+                      PopupMenuItem(value: _MealAction.copy, child: Text('Copy to other days')),
                       PopupMenuItem(value: _MealAction.rename, child: Text('Rename')),
                       PopupMenuItem(value: _MealAction.remove, child: Text('Remove meal')),
                     ],
@@ -228,7 +268,7 @@ class _MealCard extends ConsumerWidget {
                   dense: true,
                   title: Text(e.foodName),
                   subtitle: Text(
-                    '${e.grams.round()} g · P ${e.macros.protein.round()} · C ${e.macros.carbs.round()} · F ${e.macros.fat.round()}',
+                    '${e.quantityLabel} · P ${e.macros.protein.round()} · C ${e.macros.carbs.round()} · F ${e.macros.fat.round()}',
                   ),
                   trailing: Text('${e.macros.kcal.round()} kcal'),
                 ),
@@ -250,6 +290,20 @@ class _MealCard extends ConsumerWidget {
   Future<void> _onAction(BuildContext context, WidgetRef ref, _MealAction a) async {
     final meals = ref.read(mealSlotsProvider.notifier);
     switch (a) {
+      case _MealAction.copy:
+        if (entries.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing to copy yet')));
+          return;
+        }
+        final days = await showDialog<List<DateTime>>(
+          context: context,
+          builder: (_) => _CopyDaysDialog(from: day, mealName: slot.name),
+        );
+        if (days == null || days.isEmpty || !context.mounted) return;
+        ref.read(diaryProvider.notifier).copyTo(entries, days);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${slot.name} copied to ${days.length} day${days.length == 1 ? '' : 's'}')),
+        );
       case _MealAction.rename:
         final name = await _askName(context, title: 'Rename meal', initial: slot.name);
         if (name != null) meals.upsert(slot.rename(name));
@@ -269,5 +323,243 @@ class _MealCard extends ConsumerWidget {
         );
         if (ok == true) meals.remove(slot.id);
     }
+  }
+}
+
+class _CopyDaysDialog extends StatefulWidget {
+  const _CopyDaysDialog({required this.from, required this.mealName});
+  final DateTime from;
+  final String mealName;
+
+  @override
+  State<_CopyDaysDialog> createState() => _CopyDaysDialogState();
+}
+
+class _CopyDaysDialogState extends State<_CopyDaysDialog> {
+  final _selected = <DateTime>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final next = [for (var i = 1; i <= 7; i++) widget.from.add(Duration(days: i))];
+    return AlertDialog(
+      title: Text('Copy ${widget.mealName} to…'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final d in {...next, ..._selected})
+              CheckboxListTile(
+                key: Key('copy_${dayKey(d)}'),
+                dense: true,
+                value: _selected.contains(d),
+                title: Text(DateFormat.MMMEd().format(d)),
+                onChanged: (v) => setState(() => v! ? _selected.add(d) : _selected.remove(d)),
+              ),
+            TextButton.icon(
+              icon: const Icon(Icons.event),
+              label: const Text('Other date'),
+              onPressed: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: widget.from,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime.now().add(const Duration(days: 365)),
+                );
+                if (d != null) setState(() => _selected.add(dateOnly(d)));
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          key: const Key('copyConfirm'),
+          onPressed: _selected.isEmpty ? null : () => Navigator.pop(context, _selected.toList()..sort()),
+          child: const Text('Copy'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Water and steps for the day, with goals.
+class _Trackers extends ConsumerStatefulWidget {
+  const _Trackers({required this.day});
+  final DateTime day;
+
+  @override
+  ConsumerState<_Trackers> createState() => _TrackersState();
+}
+
+class _TrackersState extends ConsumerState<_Trackers> {
+  @override
+  void initState() {
+    super.initState();
+    _syncSteps(silent: true);
+  }
+
+  @override
+  void didUpdateWidget(_Trackers old) {
+    super.didUpdateWidget(old);
+    if (old.day != widget.day) _syncSteps(silent: true);
+  }
+
+  Future<void> _syncSteps({bool silent = false}) async {
+    try {
+      if (!silent && !await HealthService.instance.connect()) throw Exception('Permission not granted');
+      final steps = await HealthService.instance.stepsOn(widget.day);
+      final notifier = ref.read(stepsProvider.notifier);
+      if (steps > notifier.of(widget.day)) notifier.set(widget.day, steps);
+      if (mounted) await celebrateGoals(context, ref);
+    } catch (e) {
+      if (!silent && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not read steps: $e')));
+      }
+    }
+  }
+
+  Future<void> _editSteps() async {
+    final notifier = ref.read(stepsProvider.notifier);
+    final c = TextEditingController(text: '${notifier.of(widget.day)}');
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Steps'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.watch),
+              label: const Text('Sync from Apple Health / Health Connect'),
+              onPressed: () => Navigator.pop(ctx, 'sync'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('stepsInput'),
+              controller: c,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Or enter steps'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (r == 'sync') return _syncSteps();
+    if (r == 'save') {
+      notifier.set(widget.day, int.tryParse(c.text) ?? 0);
+      if (mounted) await celebrateGoals(context, ref);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final goals = ref.watch(activityGoalsProvider);
+    ref.watch(waterProvider);
+    ref.watch(stepsProvider);
+    final water = ref.read(waterProvider.notifier).of(widget.day);
+    final steps = ref.read(stepsProvider.notifier).of(widget.day);
+
+    Widget tile({
+      required Key key,
+      required IconData icon,
+      required Color color,
+      required String value,
+      required String goal,
+      required double ratio,
+      required List<Widget> actions,
+      VoidCallback? onTap,
+    }) => Expanded(
+      child: Card(
+        key: key,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, color: color, size: 20),
+                    const Spacer(),
+                    if (ratio >= 1) Icon(Icons.verified, color: color, size: 18),
+                    ...actions,
+                  ],
+                ),
+                Text(value, style: t.textTheme.titleLarge),
+                Text(goal, style: t.textTheme.labelSmall),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: LinearProgressIndicator(
+                    value: ratio.clamp(0, 1).toDouble(),
+                    color: color,
+                    backgroundColor: color.withValues(alpha: 0.18),
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Widget small(IconData i, String tip, VoidCallback onTap, Key key) => SizedBox(
+      width: 32,
+      height: 32,
+      child: IconButton(
+        key: key,
+        padding: EdgeInsets.zero,
+        iconSize: 20,
+        tooltip: tip,
+        icon: Icon(i),
+        onPressed: onTap,
+      ),
+    );
+
+    return Row(
+      children: [
+        tile(
+          key: const Key('waterCard'),
+          icon: Icons.water_drop,
+          color: AppColors.blue,
+          value: '${(water / 1000).toStringAsFixed(2)} L',
+          goal: 'of ${(goals.waterMl / 1000).toStringAsFixed(1)} L water',
+          ratio: goals.waterMl == 0 ? 0 : water / goals.waterMl,
+          actions: [
+            small(
+              Icons.remove,
+              'Remove a glass',
+              () => ref.read(waterProvider.notifier).add(widget.day, -250),
+              const Key('waterMinus'),
+            ),
+            small(Icons.add, 'Add a glass (250 ml)', () async {
+              ref.read(waterProvider.notifier).add(widget.day, 250);
+              await celebrateGoals(context, ref);
+            }, const Key('waterPlus')),
+          ],
+        ),
+        const SizedBox(width: 8),
+        tile(
+          key: const Key('stepsCard'),
+          icon: Icons.directions_walk,
+          color: AppColors.lime,
+          value: NumberFormat.decimalPattern().format(steps),
+          goal: 'of ${NumberFormat.decimalPattern().format(goals.steps)} steps',
+          ratio: goals.steps == 0 ? 0 : steps / goals.steps,
+          onTap: _editSteps,
+          actions: [small(Icons.sync, 'Sync steps', _syncSteps, const Key('stepsSync'))],
+        ),
+      ],
+    );
   }
 }

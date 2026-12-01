@@ -4,7 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../models/profile.dart';
 import '../../models/progress.dart';
+import '../../data/seed_data.dart';
+import '../../services/plan_generator.dart';
 import '../../theme.dart';
+import '../../widgets/technique_button.dart';
+import '../settings/check_in_day.dart';
 
 /// Onboarding questionnaire: goal, body, lifestyle, training and nutrition.
 /// Sets the starting macro goals and the first check-in, and gives the AI
@@ -19,7 +23,7 @@ class QuestionnaireScreen extends ConsumerStatefulWidget {
 class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   final _pages = PageController();
   int _page = 0;
-  static const _count = 7;
+  static const _count = 8; // 7 question pages + the plan
 
   FitnessGoal? _goal;
   Sex _sex = Sex.female;
@@ -37,6 +41,11 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   Experience _experience = Experience.beginner;
   int _days = 3;
   TrainingPlace _place = TrainingPlace.gym;
+  final _placeOther = TextEditingController();
+  final _targets = <String>{};
+  bool _analysing = false;
+  int _analysisStep = 0;
+  int _checkInDay = DateTime.sunday;
   DietStyle _diet = DietStyle.omnivore;
   int _meals = 3;
   final _allergies = TextEditingController();
@@ -61,6 +70,8 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       _experience = p.experience;
       _days = p.trainingDaysPerWeek;
       _place = p.place;
+      _placeOther.text = p.placeOther;
+      _targets.addAll(p.targetAreas);
       _diet = p.diet;
       _meals = p.mealsPerDay;
       _allergies.text = p.allergies;
@@ -85,6 +96,8 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       experience: _experience,
       trainingDaysPerWeek: _days,
       place: _place,
+      placeOther: _placeOther.text.trim(),
+      targetAreas: _targets.toList(),
       sleepHours: _sleep,
       stress: _stress,
       diet: _diet,
@@ -110,13 +123,58 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     }
     FocusScope.of(context).unfocus();
     if (_page == _count - 1) return _finish();
+    if (_page == _count - 2) {
+      _analyse();
+      return;
+    }
     _pages.nextPage(duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+  }
+
+  static const _analysisSteps = [
+    'Calculating your energy needs…',
+    'Matching calories and macros to your goal…',
+    'Choosing exercises for your target areas…',
+    'Building your weekly training split…',
+    'Planning cardio and daily steps…',
+    'Writing your strategy…',
+  ];
+
+  /// The "coach is analysing" moment between the questions and the plan.
+  /// Production: this is where the backend AI writes the plan.
+  Future<void> _analyse() async {
+    setState(() {
+      _analysing = true;
+      _analysisStep = 0;
+    });
+    for (var i = 1; i <= _analysisSteps.length; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      if (!mounted) return;
+      setState(() => _analysisStep = i);
+    }
+    _checkInDay = ref.read(checkInReminderProvider).weekday;
+    _pages.jumpToPage(_count - 1);
+    setState(() => _analysing = false);
   }
 
   void _finish() {
     final p = _profile!;
+    final plan = generatePlan(p);
     ref.read(profileProvider.notifier).set(p);
-    ref.read(goalsProvider.notifier).set(p.recommendedGoals());
+    ref.read(goalsProvider.notifier).set(plan.goals);
+    ref
+        .read(activityGoalsProvider.notifier)
+        .set(
+          ActivityGoals(
+            steps: plan.steps,
+            waterMl: plan.waterMl,
+            workoutsPerWeek: p.trainingDaysPerWeek,
+            cardioMinutesPerWeek: plan.cardioMinutesPerWeek,
+          ),
+        );
+    final r = ref.read(checkInReminderProvider);
+    ref
+        .read(checkInReminderProvider.notifier)
+        .set(CheckInReminder(enabled: true, weekday: _checkInDay, hour: r.hour, minute: r.minute));
     final today = dateOnly(DateTime.now());
     final checkIns = ref.read(checkInsProvider.notifier);
     if (!ref.read(checkInsProvider).any((c) => c.date == today)) {
@@ -143,7 +201,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     final t = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text('About you · ${_page + 1}/$_count'),
+        title: Text(_page == _count - 1 ? 'Your plan' : 'About you · ${_page + 1}/${_count - 1}'),
         actions: [
           TextButton(
             key: const Key('skipQuestionnaire'),
@@ -156,41 +214,48 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           child: LinearProgressIndicator(value: (_page + 1) / _count),
         ),
       ),
-      body: PageView(
-        controller: _pages,
-        physics: const NeverScrollableScrollPhysics(),
-        onPageChanged: (i) => setState(() => _page = i),
-        children: [
-          _goalPage(t),
-          _bodyPage(),
-          _measurementsPage(),
-          _lifestylePage(),
-          _trainingPage(),
-          _nutritionPage(),
-          _resultPage(t),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Row(
-            children: [
-              if (_page > 0)
-                TextButton(
-                  onPressed: () =>
-                      _pages.previousPage(duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic),
-                  child: const Text('Back'),
+      body: _analysing
+          ? _analysisView(t)
+          : PageView(
+              controller: _pages,
+              physics: const NeverScrollableScrollPhysics(),
+              onPageChanged: (i) => setState(() => _page = i),
+              children: [
+                _goalPage(t),
+                _bodyPage(),
+                _targetsPage(),
+                _measurementsPage(),
+                _lifestylePage(),
+                _trainingPage(),
+                _nutritionPage(),
+                _resultPage(t),
+              ],
+            ),
+      bottomNavigationBar: _analysing
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    if (_page > 0 && _page < _count - 1)
+                      TextButton(
+                        onPressed: () => _pages.previousPage(
+                          duration: const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                        ),
+                        child: const Text('Back'),
+                      ),
+                    const Spacer(),
+                    FilledButton(
+                      key: const Key('questionnaireNext'),
+                      onPressed: _next,
+                      child: Text(_page == _count - 1 ? 'Save and start 🚀' : 'Next'),
+                    ),
+                  ],
                 ),
-              const Spacer(),
-              FilledButton(
-                key: const Key('questionnaireNext'),
-                onPressed: _next,
-                child: Text(_page == _count - 1 ? 'Save and start 🚀' : 'Next'),
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 
@@ -310,10 +375,85 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         TrainingPlace.gym => 'Gym',
         TrainingPlace.home => 'Home',
         TrainingPlace.both => 'Both',
+        TrainingPlace.other => 'Other',
       },
       (v) => _place = v,
     ),
+    if (_place == TrainingPlace.other) ...[
+      const SizedBox(height: 12),
+      TextField(
+        key: const Key('placeOther'),
+        controller: _placeOther,
+        decoration: const InputDecoration(labelText: 'Where? (e.g. outdoors, studio classes, hotel gyms)'),
+      ),
+    ],
   ]);
+
+  Widget _targetsPage() =>
+      _section('Your focus areas', 'Pick everything you want to work on – your coach prioritises them.', [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final a in targetAreaOptions)
+              FilterChip(
+                label: Text(a),
+                selected: _targets.contains(a),
+                onSelected: (on) => setState(() => on ? _targets.add(a) : _targets.remove(a)),
+              ),
+          ],
+        ),
+      ]);
+
+  Widget _analysisView(ThemeData t) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 120,
+            height: 120,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final (i, c) in [AppColors.pink, AppColors.lime, AppColors.blue].indexed)
+                  SizedBox(
+                    width: 120 - i * 28.0,
+                    height: 120 - i * 28.0,
+                    child: CircularProgressIndicator(strokeWidth: 8, color: c, strokeCap: StrokeCap.round),
+                  ),
+                Icon(Icons.auto_awesome, color: t.colorScheme.primary),
+              ],
+            ),
+          ),
+          const SizedBox(height: 28),
+          Text('Your coach is building your plan', style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          for (var i = 0; i < _analysisSteps.length; i++)
+            AnimatedOpacity(
+              duration: const Duration(milliseconds: 300),
+              opacity: i <= _analysisStep ? 1 : 0.25,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      i < _analysisStep ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 18,
+                      color: i < _analysisStep ? t.colorScheme.secondary : null,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(_analysisSteps[i]),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 
   Widget _nutritionPage() => _section('Nutrition & health', 'Anything your coach should know.', [
     Text('Eating style', style: Theme.of(context).textTheme.titleSmall),
@@ -348,7 +488,8 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   Widget _resultPage(ThemeData t) {
     final p = _profile;
     if (p == null) return const SizedBox();
-    final g = p.recommendedGoals();
+    final plan = generatePlan(p);
+    final g = plan.goals;
     Widget macro(String label, String value, Color c) => Expanded(
       child: Column(
         children: [
@@ -357,6 +498,26 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         ],
       ),
     );
+    Widget card(IconData icon, String title, List<Widget> children) => Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: t.colorScheme.primary),
+                const SizedBox(width: 8),
+                Text(title, style: t.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
+      ),
+    );
+    final routines = ref.watch(routinesProvider);
     return _section('Your starting plan', '${p.goal.label} · ${p.trainingDaysPerWeek} training days a week', [
       Card(
         child: Padding(
@@ -373,14 +534,84 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
                   macro('fat', '${g.fat.round()} g', AppColors.fat),
                 ],
               ),
+              const SizedBox(height: 8),
+              Text('Maintenance ≈ ${p.tdee.round()} kcal', style: t.textTheme.labelSmall),
             ],
           ),
         ),
       ),
-      const SizedBox(height: 12),
+      card(Icons.today, 'Daily targets', [
+        Text('${plan.steps} steps · ${(plan.waterMl / 1000).toStringAsFixed(1)} L water'),
+      ]),
+      card(Icons.directions_run, 'Cardio', [Text(plan.cardio)]),
+      card(Icons.fitness_center, 'Training', [
+        Text(plan.split),
+        const SizedBox(height: 8),
+        Text('Key exercises for you', style: t.textTheme.labelLarge),
+        for (final id in plan.focusExercises)
+          Row(
+            children: [
+              TechniqueButton(exercise: exerciseById(id), compact: true),
+              Expanded(child: Text(exerciseById(id).name)),
+            ],
+          ),
+        for (final progId in plan.programmes)
+          () {
+            final prog = freeProgrammes.firstWhere((x) => x.id == progId);
+            final added = prog.workouts.every((w) => routines.any((r) => r.id == w.id));
+            return Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: OutlinedButton.icon(
+                icon: Icon(added ? Icons.check : Icons.add),
+                label: Text(added ? '${prog.title} added' : 'Add free programme: ${prog.title}'),
+                onPressed: added
+                    ? null
+                    : () {
+                        for (final w in prog.workouts) {
+                          ref.read(routinesProvider.notifier).upsert(w);
+                        }
+                      },
+              ),
+            );
+          }(),
+      ]),
+      card(Icons.flag, 'Strategy', [
+        for (final line in plan.strategy)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.bolt, size: 18, color: t.colorScheme.primary),
+                const SizedBox(width: 6),
+                Expanded(child: Text(line)),
+              ],
+            ),
+          ),
+      ]),
+      card(Icons.event_repeat, 'Weekly check-in day', [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (var d = 1; d <= 7; d++)
+              ChoiceChip(
+                label: Text(weekdays[d - 1].substring(0, 3)),
+                selected: _checkInDay == d,
+                onSelected: (_) => setState(() => _checkInDay = d),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'You get a reminder that day. With the AI coach subscription, your coach reviews your check-in automatically once it\'s complete.',
+          style: t.textTheme.bodySmall,
+        ),
+      ]),
+      const SizedBox(height: 8),
       Text(
-        'Based on your maintenance of about ${p.tdee.round()} kcal. Your coach reviews this every week from '
-        'your check-ins and adjusts it. You can also change it any time in Settings.',
+        'Your coach reviews this every week from your check-ins and adjusts it. You can change targets any time in Settings.',
+        style: t.textTheme.bodySmall,
       ),
     ]);
   }

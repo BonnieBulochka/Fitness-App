@@ -10,6 +10,7 @@ import '../../widgets/requires_registration.dart';
 import 'checkin_form_screen.dart';
 import 'photo_compare_screen.dart';
 import 'progress_charts.dart';
+import 'report_screen.dart';
 
 class ProgressScreen extends ConsumerWidget {
   const ProgressScreen({super.key});
@@ -18,7 +19,19 @@ class ProgressScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canTrack = ref.watch(accountProvider).canTrack;
     return Scaffold(
-      appBar: AppBar(title: const Text('Progress'), actions: const [ProfileButton()]),
+      appBar: AppBar(
+        title: const Text('Progress'),
+        actions: [
+          if (canTrack)
+            IconButton(
+              key: const Key('reports'),
+              tooltip: 'Reports & export',
+              icon: const Icon(Icons.ios_share),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReportScreen())),
+            ),
+          const ProfileButton(),
+        ],
+      ),
       floatingActionButton: canTrack
           ? FloatingActionButton.extended(
               heroTag: null,

@@ -7,6 +7,7 @@ import '../../models/coach.dart';
 import '../../services/coach_controller.dart';
 import '../../theme.dart';
 import '../../widgets/requires_registration.dart';
+import '../settings/check_in_day.dart';
 
 class CoachScreen extends ConsumerWidget {
   const CoachScreen({super.key});
@@ -55,7 +56,14 @@ class _Paywall extends ConsumerWidget {
         const SizedBox(height: 16),
         FilledButton(
           // PoC: toggles premium locally. Production: RevenueCat purchase + entitlement check.
-          onPressed: () => ref.read(accountProvider.notifier).setPremium(true),
+          onPressed: () async {
+            ref.read(accountProvider.notifier).setPremium(true);
+            await pickCheckInDay(
+              context,
+              ref,
+              intro: 'Welcome to coaching! Which day do you want to check in each week?',
+            );
+          },
           child: const Text('Subscribe – €9.99 / month (demo)'),
         ),
         TextButton(onPressed: () {}, child: const Text('Restore purchases')),

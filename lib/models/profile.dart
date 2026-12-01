@@ -38,7 +38,20 @@ enum Experience {
   final String description;
 }
 
-enum TrainingPlace { gym, home, both }
+enum TrainingPlace { gym, home, both, other }
+
+/// Areas the user wants to focus on.
+const targetAreaOptions = [
+  'Rounder, bigger glutes',
+  'Tiny waist',
+  'Defined back / V-taper',
+  'Toned arms',
+  'Flat, defined abs',
+  'Lean, toned legs',
+  'Rounder shoulders',
+  'Better posture',
+  'Overall strength',
+];
 
 enum DietStyle { omnivore, pescatarian, vegetarian, vegan, other }
 
@@ -55,6 +68,8 @@ class UserProfile {
   final Experience experience;
   final int trainingDaysPerWeek;
   final TrainingPlace place;
+  final String placeOther;
+  final List<String> targetAreas;
   final double sleepHours;
   final int stress; // 1–5
   final DietStyle diet;
@@ -74,6 +89,8 @@ class UserProfile {
     this.experience = Experience.beginner,
     this.trainingDaysPerWeek = 3,
     this.place = TrainingPlace.gym,
+    this.placeOther = '',
+    this.targetAreas = const [],
     this.sleepHours = 7,
     this.stress = 3,
     this.diet = DietStyle.omnivore,
@@ -87,6 +104,13 @@ class UserProfile {
   double get bmr => 10 * weightKg + 6.25 * heightCm - 5 * age + (sex == Sex.male ? 5 : -161);
 
   double get tdee => bmr * activity.factor;
+
+  String get placeLabel => switch (place) {
+    TrainingPlace.gym => 'gym',
+    TrainingPlace.home => 'home',
+    TrainingPlace.both => 'gym and home',
+    TrainingPlace.other => placeOther.isEmpty ? 'other' : placeOther,
+  };
 
   /// Starting macro targets. The coach adjusts them weekly from real results.
   MacroGoals recommendedGoals() {
@@ -117,6 +141,8 @@ class UserProfile {
     'experience': experience.name,
     'trainingDaysPerWeek': trainingDaysPerWeek,
     'place': place.name,
+    'placeOther': placeOther,
+    'targetAreas': targetAreas,
     'sleepHours': sleepHours,
     'stress': stress,
     'diet': diet.name,
@@ -137,6 +163,8 @@ class UserProfile {
     experience: Experience.values.byName(j['experience'] as String),
     trainingDaysPerWeek: j['trainingDaysPerWeek'] as int,
     place: TrainingPlace.values.byName(j['place'] as String),
+    placeOther: j['placeOther'] as String? ?? '',
+    targetAreas: (j['targetAreas'] as List? ?? []).cast<String>(),
     sleepHours: (j['sleepHours'] as num).toDouble(),
     stress: j['stress'] as int,
     diet: DietStyle.values.byName(j['diet'] as String),

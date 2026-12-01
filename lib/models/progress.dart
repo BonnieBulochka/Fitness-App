@@ -30,6 +30,22 @@ class CheckIn {
   final int? stress;
   final String notes;
 
+  /// More self-ratings, 1–5 (higher is better, except soreness).
+  final int? motivation;
+  final int? digestion;
+  final int? soreness;
+  final int? dietAdherence;
+  final int? trainingAdherence;
+
+  /// Menstrual cycle phase this week, if the user tracks it (helps explain water retention).
+  final String? cyclePhase;
+  final String wins;
+  final String challenges;
+
+  /// Averages from the app's tracking for the week before the check-in.
+  final int? avgSteps;
+  final int? avgWaterMl;
+
   /// Average daily active kcal from Apple Health / Health Connect for the week.
   final double? avgActiveKcal;
 
@@ -48,7 +64,25 @@ class CheckIn {
     this.stress,
     this.notes = '',
     this.avgActiveKcal,
+    this.motivation,
+    this.digestion,
+    this.soreness,
+    this.dietAdherence,
+    this.trainingAdherence,
+    this.cyclePhase,
+    this.wins = '',
+    this.challenges = '',
+    this.avgSteps,
+    this.avgWaterMl,
   });
+
+  /// What the coach needs before reviewing: weight, waist and all three photos.
+  List<String> get missingForReview => [
+    if (weightKg == null) 'weight',
+    if (waistCm == null) 'waist',
+    for (final p in PhotoPose.values)
+      if (!photos.containsKey(p)) '${p.label.toLowerCase()} photo',
+  ];
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -65,6 +99,16 @@ class CheckIn {
     'stress': stress,
     'notes': notes,
     'avgActiveKcal': avgActiveKcal,
+    'motivation': motivation,
+    'digestion': digestion,
+    'soreness': soreness,
+    'dietAdherence': dietAdherence,
+    'trainingAdherence': trainingAdherence,
+    'cyclePhase': cyclePhase,
+    'wins': wins,
+    'challenges': challenges,
+    'avgSteps': avgSteps,
+    'avgWaterMl': avgWaterMl,
   };
 
   factory CheckIn.fromJson(Map<String, dynamic> j) {
@@ -84,6 +128,16 @@ class CheckIn {
       stress: j['stress'] as int?,
       notes: j['notes'] as String? ?? '',
       avgActiveKcal: d('avgActiveKcal'),
+      motivation: j['motivation'] as int?,
+      digestion: j['digestion'] as int?,
+      soreness: j['soreness'] as int?,
+      dietAdherence: j['dietAdherence'] as int?,
+      trainingAdherence: j['trainingAdherence'] as int?,
+      cyclePhase: j['cyclePhase'] as String?,
+      wins: j['wins'] as String? ?? '',
+      challenges: j['challenges'] as String? ?? '',
+      avgSteps: j['avgSteps'] as int?,
+      avgWaterMl: j['avgWaterMl'] as int?,
     );
   }
 

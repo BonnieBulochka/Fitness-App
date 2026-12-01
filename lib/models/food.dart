@@ -27,6 +27,9 @@ class Macros {
     sugar: (sugar ?? 0) + (o.sugar ?? 0),
   );
 
+  /// kcal from macros (4/4/9), used when a label has no energy value.
+  double get kcalFromMacros => protein * 4 + carbs * 4 + fat * 9;
+
   Macros scale(double factor) => Macros(
     kcal: kcal * factor,
     protein: protein * factor,
@@ -57,6 +60,36 @@ class Macros {
 
 enum FoodSource { standard, user, scanned }
 
+enum UnitKind { mass, volume, count }
+
+/// Units a food can be measured in, metric and US.
+/// Volume is converted to weight at 1 g/ml (exact for water, close for most drinks).
+enum FoodUnit {
+  g('g', UnitKind.mass, 1),
+  oz('oz', UnitKind.mass, 28.3495),
+  lb('lb', UnitKind.mass, 453.592),
+  ml('ml', UnitKind.volume, 1),
+  flOz('fl oz', UnitKind.volume, 29.5735),
+  cup('cup', UnitKind.volume, 240),
+  tbsp('tbsp', UnitKind.volume, 14.787),
+  tsp('tsp', UnitKind.volume, 4.929),
+  piece('piece', UnitKind.count, 1),
+  serving('serving', UnitKind.count, 1);
+
+  const FoodUnit(this.label, this.kind, this.factor);
+  final String label;
+  final UnitKind kind;
+
+  /// Grams (mass) or millilitres (volume) in one unit.
+  final double factor;
+
+  String format(double amount) {
+    final n = amount == amount.roundToDouble() ? '${amount.round()}' : amount.toStringAsFixed(1);
+    final plural = kind == UnitKind.count && amount != 1 ? 's' : '';
+    return '$n $label$plural';
+  }
+}
+
 /// A product or ingredient in the food library.
 class FoodItem {
   final String id;
@@ -64,8 +97,21 @@ class FoodItem {
   final String? brand;
   final String? barcode;
 
-  /// Per 100 g / 100 ml.
+  /// Per 100 g / 100 ml. Zero for products only known per piece.
   final Macros per100g;
+
+  /// Nutrition per piece/serving when the label gives it per piece.
+  final Macros? perPiece;
+
+  /// Weight of one piece/serving, when known (e.g. an apple ≈ 180 g).
+  final double? pieceGrams;
+
+  /// True for drinks: shown per 100 ml and logged in ml by default.
+  final bool liquid;
+
+  /// The basis the nutrition was entered in, e.g. 1 piece or 30 g, for editing.
+  final double basisAmount;
+  final FoodUnit basisUnit;
 
   /// Optional vitamins/minerals, e.g. {'Vitamin C (mg)': 53}.
   final Map<String, double> micros;
@@ -78,6 +124,11 @@ class FoodItem {
     required this.id,
     required this.name,
     required this.per100g,
+    this.perPiece,
+    this.pieceGrams,
+    this.liquid = false,
+    this.basisAmount = 100,
+    this.basisUnit = FoodUnit.g,
     this.brand,
     this.barcode,
     this.micros = const {},
@@ -87,12 +138,54 @@ class FoodItem {
 
   String get displayName => brand == null || brand!.isEmpty ? name : '$name · $brand';
 
+  bool get _pieceOnly => perPiece != null && pieceGrams == null;
+
+  /// Units this food can be logged in.
+  List<FoodUnit> get units => [
+    if (!_pieceOnly) ...[
+      ...FoodUnit.values.where((u) => u.kind == (liquid ? UnitKind.volume : UnitKind.mass)),
+      ...FoodUnit.values.where((u) => u.kind == (liquid ? UnitKind.mass : UnitKind.volume)),
+    ],
+    if (perPiece != null || pieceGrams != null) FoodUnit.piece,
+  ];
+
+  /// Unit and amount offered first when logging.
+  (double, FoodUnit) get defaultPortion => _pieceOnly || (pieceGrams != null && basisUnit.kind == UnitKind.count)
+      ? (1, FoodUnit.piece)
+      : (100, liquid ? FoodUnit.ml : FoodUnit.g);
+
+  /// Weight in grams of [amount] [unit], when it can be worked out.
+  double? gramsFor(double amount, FoodUnit unit) => switch (unit.kind) {
+    UnitKind.count => pieceGrams == null ? null : amount * pieceGrams!,
+    _ => amount * unit.factor,
+  };
+
+  /// Nutrition of [amount] [unit], or null if this food can't be measured that way.
+  Macros? macrosFor(double amount, FoodUnit unit) {
+    if (unit.kind == UnitKind.count) {
+      if (perPiece != null) return perPiece!.scale(amount);
+      if (pieceGrams != null) return per100g.scale(amount * pieceGrams! / 100);
+      return null;
+    }
+    if (_pieceOnly) return null;
+    return per100g.scale(amount * unit.factor / 100);
+  }
+
+  /// Short description of the nutrition basis for lists, e.g. "per 100 g".
+  String get basisLabel => _pieceOnly ? 'per piece' : (liquid ? 'per 100 ml' : 'per 100 g');
+  Macros get listMacros => _pieceOnly ? perPiece! : per100g;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'brand': brand,
     'barcode': barcode,
     'per100g': per100g.toJson(),
+    if (perPiece != null) 'perPiece': perPiece!.toJson(),
+    'pieceGrams': pieceGrams,
+    'liquid': liquid,
+    'basisAmount': basisAmount,
+    'basisUnit': basisUnit.name,
     'micros': micros,
     'source': source.name,
     'shared': shared,
@@ -104,6 +197,11 @@ class FoodItem {
     brand: j['brand'] as String?,
     barcode: j['barcode'] as String?,
     per100g: Macros.fromJson(Map<String, dynamic>.from(j['per100g'] as Map)),
+    perPiece: j['perPiece'] == null ? null : Macros.fromJson(Map<String, dynamic>.from(j['perPiece'] as Map)),
+    pieceGrams: (j['pieceGrams'] as num?)?.toDouble(),
+    liquid: j['liquid'] as bool? ?? false,
+    basisAmount: (j['basisAmount'] as num?)?.toDouble() ?? 100,
+    basisUnit: FoodUnit.values.byName(j['basisUnit'] as String? ?? 'g'),
     micros: (j['micros'] as Map? ?? {}).map((k, v) => MapEntry(k as String, (v as num).toDouble())),
     source: FoodSource.values.byName(j['source'] as String? ?? 'user'),
     shared: j['shared'] as bool? ?? false,
@@ -141,6 +239,9 @@ class DiaryEntry {
   final String foodName;
   final double grams;
 
+  /// What the user entered, e.g. "2 pieces" or "1 cup". Empty means grams.
+  final String quantity;
+
   /// Macros of this portion, frozen at log time.
   final Macros macros;
 
@@ -152,7 +253,21 @@ class DiaryEntry {
     required this.foodName,
     required this.grams,
     required this.macros,
+    this.quantity = '',
   });
+
+  String get quantityLabel => quantity.isNotEmpty ? quantity : '${grams.round()} g';
+
+  DiaryEntry copyTo({required String id, required DateTime date, String? mealId}) => DiaryEntry(
+    id: id,
+    date: date,
+    mealId: mealId ?? this.mealId,
+    foodId: foodId,
+    foodName: foodName,
+    grams: grams,
+    macros: macros,
+    quantity: quantity,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -162,6 +277,7 @@ class DiaryEntry {
     'foodName': foodName,
     'grams': grams,
     'macros': macros.toJson(),
+    'quantity': quantity,
   };
 
   factory DiaryEntry.fromJson(Map<String, dynamic> j) => DiaryEntry(
@@ -172,6 +288,7 @@ class DiaryEntry {
     foodName: j['foodName'] as String,
     grams: (j['grams'] as num).toDouble(),
     macros: Macros.fromJson(Map<String, dynamic>.from(j['macros'] as Map)),
+    quantity: j['quantity'] as String? ?? '',
   );
 }
 

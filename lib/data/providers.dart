@@ -96,6 +96,11 @@ class AccountNotifier extends Notifier<Account> {
     ref.invalidate(profileProvider);
     ref.invalidate(coachMessagesProvider);
     ref.invalidate(checkInReminderProvider);
+    ref.invalidate(waterProvider);
+    ref.invalidate(stepsProvider);
+    ref.invalidate(activityGoalsProvider);
+    ref.invalidate(celebratedProvider);
+    ref.invalidate(supportMessagesProvider);
   }
 }
 
@@ -163,17 +168,46 @@ class DiaryNotifier extends PersistedList<DiaryEntry> {
   @override
   String idOf(DiaryEntry item) => item.id;
 
-  void log({required DateTime day, required String mealId, required FoodItem food, required double grams}) => upsert(
-    DiaryEntry(
-      id: newId('entry'),
-      date: dateOnly(day),
-      mealId: mealId,
-      foodId: food.id,
-      foodName: food.displayName,
-      grams: grams,
-      macros: food.per100g.scale(grams / 100),
-    ),
-  );
+  /// Logs [amount] [unit] of [food]. Returns false if the food can't be
+  /// measured in that unit.
+  bool log({
+    required DateTime day,
+    required String mealId,
+    required FoodItem food,
+    double? grams,
+    double? amount,
+    FoodUnit unit = FoodUnit.g,
+  }) {
+    final qty = amount ?? grams ?? 100;
+    final u = grams != null ? FoodUnit.g : unit;
+    final macros = food.macrosFor(qty, u);
+    if (macros == null) return false;
+    upsert(
+      DiaryEntry(
+        id: newId('entry'),
+        date: dateOnly(day),
+        mealId: mealId,
+        foodId: food.id,
+        foodName: food.displayName,
+        grams: food.gramsFor(qty, u) ?? 0,
+        macros: macros,
+        quantity: u == FoodUnit.g ? '' : u.format(qty),
+      ),
+    );
+    return true;
+  }
+
+  /// Copies [entries] to each of [days] (same meal), skipping exact duplicates.
+  int copyTo(List<DiaryEntry> entries, List<DateTime> days, {String? mealId}) {
+    var n = 0;
+    for (final day in days) {
+      for (final e in entries) {
+        upsert(e.copyTo(id: newId('entry'), date: dateOnly(day), mealId: mealId));
+        n++;
+      }
+    }
+    return n;
+  }
 }
 
 final diaryProvider = NotifierProvider<DiaryNotifier, List<DiaryEntry>>(DiaryNotifier.new);
@@ -393,3 +427,120 @@ class CheckInReminderNotifier extends Notifier<CheckInReminder> {
 }
 
 final checkInReminderProvider = NotifierProvider<CheckInReminderNotifier, CheckInReminder>(CheckInReminderNotifier.new);
+
+// ---------------------------------------------------------------- daily tracking
+
+String dayKey(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// A number per day (water in ml, steps), stored as one JSON object.
+abstract class DailyCounter extends Notifier<Map<String, int>> {
+  String get storageKey;
+
+  @override
+  Map<String, int> build() {
+    final j = ref.read(localStoreProvider).readObject(storageKey) ?? const {};
+    return j.map((k, v) => MapEntry(k, (v as num).toInt()));
+  }
+
+  int of(DateTime day) => state[dayKey(day)] ?? 0;
+
+  void set(DateTime day, int value) {
+    state = {...state, dayKey(day): value < 0 ? 0 : value};
+    ref.read(localStoreProvider).writeObject(storageKey, state);
+  }
+
+  void add(DateTime day, int delta) => set(day, of(day) + delta);
+}
+
+class WaterNotifier extends DailyCounter {
+  @override
+  String get storageKey => 'water_ml';
+}
+
+final waterProvider = NotifierProvider<WaterNotifier, Map<String, int>>(WaterNotifier.new);
+
+/// Steps per day: synced from Apple Health / Health Connect, or typed in.
+class StepsNotifier extends DailyCounter {
+  @override
+  String get storageKey => 'steps';
+}
+
+final stepsProvider = NotifierProvider<StepsNotifier, Map<String, int>>(StepsNotifier.new);
+
+/// The user's own targets besides macros.
+class ActivityGoals {
+  final int steps;
+  final int waterMl;
+  final int workoutsPerWeek;
+  final int cardioMinutesPerWeek;
+  const ActivityGoals({
+    this.steps = 8000,
+    this.waterMl = 2500,
+    this.workoutsPerWeek = 3,
+    this.cardioMinutesPerWeek = 90,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'steps': steps,
+    'waterMl': waterMl,
+    'workoutsPerWeek': workoutsPerWeek,
+    'cardioMinutesPerWeek': cardioMinutesPerWeek,
+  };
+  factory ActivityGoals.fromJson(Map<String, dynamic> j) => ActivityGoals(
+    steps: j['steps'] as int,
+    waterMl: j['waterMl'] as int,
+    workoutsPerWeek: j['workoutsPerWeek'] as int,
+    cardioMinutesPerWeek: j['cardioMinutesPerWeek'] as int,
+  );
+}
+
+class ActivityGoalsNotifier extends Notifier<ActivityGoals> {
+  static const _key = 'activity_goals';
+  @override
+  ActivityGoals build() {
+    final j = ref.read(localStoreProvider).readObject(_key);
+    return j == null ? const ActivityGoals() : ActivityGoals.fromJson(j);
+  }
+
+  void set(ActivityGoals g) {
+    state = g;
+    ref.read(localStoreProvider).writeObject(_key, g.toJson());
+  }
+}
+
+final activityGoalsProvider = NotifierProvider<ActivityGoalsNotifier, ActivityGoals>(ActivityGoalsNotifier.new);
+
+/// Goals already celebrated ("steps|2026-12-01"), so each win is cheered once.
+class CelebratedNotifier extends Notifier<Set<String>> {
+  static const _key = 'celebrated';
+  @override
+  Set<String> build() => ref.read(localStoreProvider).readList(_key).map((e) => e['k'] as String).toSet();
+
+  /// True the first time [key] is seen.
+  bool claim(String key) {
+    if (state.contains(key)) return false;
+    state = {...state, key};
+    ref.read(localStoreProvider).writeList(_key, [
+      for (final k in state) {'k': k},
+    ]);
+    return true;
+  }
+}
+
+final celebratedProvider = NotifierProvider<CelebratedNotifier, Set<String>>(CelebratedNotifier.new);
+
+/// Conversation with customer support (stand-in for the support platform).
+class SupportMessagesNotifier extends PersistedList<CoachMessage> {
+  @override
+  String get storageKey => 'support_messages';
+  @override
+  CoachMessage fromJson(Map<String, dynamic> json) => CoachMessage.fromJson(json);
+  @override
+  Map<String, dynamic> toJson(CoachMessage item) => item.toJson();
+  @override
+  String idOf(CoachMessage item) => item.id;
+}
+
+final supportMessagesProvider = NotifierProvider<SupportMessagesNotifier, List<CoachMessage>>(
+  SupportMessagesNotifier.new,
+);
