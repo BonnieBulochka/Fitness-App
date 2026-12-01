@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../app.dart';
+import '../../data/demo_data.dart';
 import '../../data/providers.dart';
 import '../../models/food.dart';
 import '../../services/health_service.dart';
@@ -34,6 +36,16 @@ class SettingsScreen extends ConsumerWidget {
                     child: const Text('Register'),
                   ),
           ),
+          if (kDebugMode && !account.isRegistered)
+            ListTile(
+              leading: const Icon(Icons.science_outlined),
+              title: const Text('Load demo account'),
+              subtitle: const Text('Debug only: signs in a sample user with data'),
+              onTap: () {
+                loadDemoAccount(ref);
+                Navigator.of(context).pop();
+              },
+            ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.flag_outlined),

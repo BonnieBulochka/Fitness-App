@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app.dart';
+import '../../data/demo_data.dart';
 import 'register_screen.dart';
 
 class WelcomeScreen extends ConsumerWidget {
@@ -41,6 +43,11 @@ class WelcomeScreen extends ConsumerWidget {
                 onPressed: () => ref.read(onboardedProvider.notifier).done(),
                 child: const Text('Continue as guest'),
               ),
+              if (kDebugMode)
+                TextButton(
+                  onPressed: () => loadDemoAccount(ref),
+                  child: const Text('Try demo account (debug only)'),
+                ),
               const SizedBox(height: 8),
               Text(
                 'As a guest you can browse foods, recipes and exercises and build workouts. '
