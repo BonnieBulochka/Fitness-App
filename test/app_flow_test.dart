@@ -116,8 +116,21 @@ void main() {
       await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'alex@example.com');
       await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'secret123');
 
-      final outer = find.byType(Scrollable).first;
-      Future<void> reveal(String key) => tester.scrollUntilVisible(find.byKey(Key(key)), 200, scrollable: outer);
+      final outer = find.descendant(of: find.byType(Form), matching: find.byType(Scrollable)).first;
+      // Scroll the page itself (a drag could land on the inner Terms box).
+      Future<void> reveal(String key) async {
+        final st = tester.state<ScrollableState>(outer);
+        if (find.byKey(Key(key)).evaluate().isEmpty) {
+          st.position.jumpTo(0);
+          await tester.pump();
+        }
+        for (var i = 0; i < 40 && find.byKey(Key(key)).evaluate().isEmpty; i++) {
+          st.position.jumpTo(st.position.pixels + 300);
+          await tester.pump();
+        }
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
 
       FilledButton button() => tester.widget<FilledButton>(find.byKey(const Key('registerButton')));
       CheckboxListTile terms() => tester.widget<CheckboxListTile>(find.byKey(const Key('acceptTerms')));

@@ -7,7 +7,7 @@ import '../../models/coach.dart';
 import '../../services/coach_controller.dart';
 import '../../theme.dart';
 import '../../widgets/requires_registration.dart';
-import '../settings/check_in_day.dart';
+import '../onboarding/questionnaire_screen.dart';
 
 class CoachScreen extends ConsumerWidget {
   const CoachScreen({super.key});
@@ -58,11 +58,8 @@ class _Paywall extends ConsumerWidget {
           // PoC: toggles premium locally. Production: RevenueCat purchase + entitlement check.
           onPressed: () async {
             ref.read(accountProvider.notifier).setPremium(true);
-            await pickCheckInDay(
-              context,
-              ref,
-              intro: 'Welcome to coaching! Which day do you want to check in each week?',
-            );
+            // Coach intake: focus areas, training, recovery, nutrition, check-in day.
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true)));
           },
           child: const Text('Subscribe – €9.99 / month (demo)'),
         ),
@@ -175,6 +172,21 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
+              if (!(ref.watch(profileProvider)?.coachIntakeDone ?? false))
+                Card(
+                  child: ListTile(
+                    key: const Key('coachIntake'),
+                    leading: Icon(Icons.assignment_ind, color: Theme.of(context).colorScheme.primary),
+                    title: const Text('Tell your coach about you'),
+                    subtitle: const Text(
+                      '5 minutes: focus areas, training, recovery and nutrition → your personal plan',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true))),
+                  ),
+                ),
               if (visible.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(24),

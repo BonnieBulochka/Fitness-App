@@ -73,7 +73,7 @@ class _MealScanScreenState extends ConsumerState<MealScanScreen> {
     }
     final meal = ref.read(mealSlotsProvider).where((m) => m.id == widget.mealId).firstOrNull?.name ?? 'meal';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n item${n == 1 ? '' : 's'} logged to $meal')));
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(true);
   }
 
   @override

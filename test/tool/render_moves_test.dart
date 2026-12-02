@@ -1,5 +1,6 @@
-// Renders a contact sheet of every technique move (start / peak) to a PNG.
-// Run: flutter test test/tool/render_moves_test.dart --dart-define=OUT=/path/sheet.png
+// Renders contact sheets of every technique move from four camera angles.
+// Run: flutter test test/tool/render_moves_test.dart --dart-define=OUT=/path/prefix
+// Writes <prefix>_1.png, <prefix>_2.png (mannequin) and <prefix>_bonnie.png.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,42 +11,42 @@ import 'package:fitness_app/widgets/technique/moves.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+Future<void> _sheet(WidgetTester tester, String path, List<String> ids, {bool bonnie = false}) async {
+  const cell = 170.0;
+  const yaws = [0.0, 35.0, 90.0, 270.0];
+  final colors = DummyColors.of(buildTheme(Brightness.dark), bonnie: bonnie);
+  final rec = ui.PictureRecorder();
+  final canvas = Canvas(rec);
+  canvas.drawRect(Rect.fromLTWH(0, 0, cell * 4, cell * ids.length), Paint()..color = AppColors.navy);
+  for (var i = 0; i < ids.length; i++) {
+    final m = moveFor(ids[i]) ?? idle;
+    final b = DummyPainter.boundsOf(m);
+    for (var k = 0; k < 4; k++) {
+      canvas.save();
+      canvas.translate(k * cell, i * cell);
+      canvas.clipRect(const Rect.fromLTWH(0, 0, cell, cell));
+      final t = k == 0 ? 0.0 : 0.5 / m.reps;
+      DummyPainter(m, t, colors, b, yaw: yaws[k], bonnie: bonnie).paint(canvas, const Size(cell, cell));
+      canvas.restore();
+    }
+  }
+  final img = await tester.runAsync(() => rec.endRecording().toImage((cell * 4).toInt(), (cell * ids.length).toInt()));
+  final bytes = await tester.runAsync(() => img!.toByteData(format: ui.ImageByteFormat.png));
+  File(path).writeAsBytesSync(bytes!.buffer.asUint8List());
+}
+
 void main() {
-  testWidgets('render sheet', (tester) async {
+  testWidgets('render sheets', (tester) async {
     const out = String.fromEnvironment('OUT');
     if (out.isEmpty) return;
-    final colors = DummyColors.of(buildTheme(Brightness.dark));
-    const cell = 220.0;
     final ids = exerciseLibrary.map((e) => e.id).toList();
-    const cols = 6; // 3 exercises per row × (start, peak)
-    final rows = (ids.length / 3).ceil();
-    final rec = ui.PictureRecorder();
-    final canvas = Canvas(rec);
-    canvas.drawRect(const Rect.fromLTWH(0, 0, cols * cell, 9999), Paint()..color = AppColors.navy);
-    for (var i = 0; i < ids.length; i++) {
-      final m = moveFor(ids[i]) ?? idle;
-      final b = DummyPainter.boundsOf(m);
-      for (var k = 0; k < 2; k++) {
-        final x = ((i % 3) * 2 + k) * cell, y = (i ~/ 3) * cell;
-        canvas.save();
-        canvas.translate(x, y);
-        canvas.clipRect(const Rect.fromLTWH(0, 0, cell, cell));
-        // t = 0 is the first key; t at 1/(2*reps) of a rep is the far key.
-        final t = k == 0 ? 0.0 : 0.5 / m.reps;
-        DummyPainter(m, t, colors, b).paint(canvas, const Size(cell, cell - 18));
-        final tp = TextPainter(
-          text: TextSpan(
-            text: ids[i].substring(3),
-            style: const TextStyle(color: Colors.white, fontSize: 12),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, const Offset(4, cell - 16));
-        canvas.restore();
-      }
-    }
-    final img = await tester.runAsync(() => rec.endRecording().toImage((cols * cell).toInt(), (rows * cell).toInt()));
-    final bytes = await tester.runAsync(() => img!.toByteData(format: ui.ImageByteFormat.png));
-    File(out).writeAsBytesSync(bytes!.buffer.asUint8List());
+    await _sheet(tester, '${out}_1.png', ids.sublist(0, 16));
+    await _sheet(tester, '${out}_2.png', ids.sublist(16));
+    await _sheet(tester, '${out}_bonnie.png', [
+      'ex_squat',
+      'ex_hip_thrust',
+      'ex_lateral_raise',
+      'ex_pushup',
+    ], bonnie: true);
   });
 }

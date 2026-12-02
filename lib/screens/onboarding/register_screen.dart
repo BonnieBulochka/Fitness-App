@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../models/account.dart';
+import '../../services/social_auth.dart';
 import 'legal_texts.dart';
 import 'questionnaire_screen.dart';
 
@@ -20,6 +21,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  SocialIdentity? _social;
+  final SocialAuth _auth = MockSocialAuth();
+
+  Future<void> _signInWith(SocialProvider p) async {
+    final id = await _auth.signIn(context, p);
+    if (id == null || !mounted) return;
+    setState(() {
+      _social = id;
+      _name.text = id.name;
+      _email.text = id.email;
+    });
+  }
 
   bool _termsRead = false;
   bool _privacyRead = false;
@@ -67,6 +80,50 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (_social == null) ...[
+              FilledButton.icon(
+                key: const Key('signInApple'),
+                style: FilledButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white),
+                icon: const Icon(Icons.apple),
+                label: const Text('Continue with Apple'),
+                onPressed: () => _signInWith(SocialProvider.apple),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('signInGoogle'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black87,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                icon: const Text(
+                  'G',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF4285F4)),
+                ),
+                label: const Text('Continue with Google'),
+                onPressed: () => _signInWith(SocialProvider.google),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('or with email', style: Theme.of(context).textTheme.labelMedium),
+                  ),
+                  const Expanded(child: Divider()),
+                ],
+              ),
+            ] else
+              Card(
+                child: ListTile(
+                  leading: Icon(_social!.provider == SocialProvider.apple ? Icons.apple : Icons.account_circle),
+                  title: Text('Signed in with ${_social!.provider == SocialProvider.apple ? 'Apple' : 'Google'}'),
+                  subtitle: Text('${_social!.email}\nAccept the terms below to finish.'),
+                  isThreeLine: true,
+                  trailing: TextButton(onPressed: () => setState(() => _social = null), child: const Text('Change')),
+                ),
+              ),
             TextFormField(
               controller: _name,
               decoration: const InputDecoration(labelText: 'Name'),
@@ -79,12 +136,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               validator: (v) =>
                   v != null && RegExp(r'^\S+@\S+\.\S+$').hasMatch(v.trim()) ? null : 'Enter a valid email',
             ),
-            TextFormField(
-              controller: _password,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password'),
-              validator: (v) => v != null && v.length >= 8 ? null : 'At least 8 characters',
-            ),
+            if (_social == null)
+              TextFormField(
+                controller: _password,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Password'),
+                validator: (v) => v != null && v.length >= 8 ? null : 'At least 8 characters',
+              ),
             const SizedBox(height: 24),
             Text('Terms and Conditions', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),

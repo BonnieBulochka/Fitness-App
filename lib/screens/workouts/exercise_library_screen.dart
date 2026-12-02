@@ -90,10 +90,7 @@ class ExerciseDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          AspectRatio(
-            aspectRatio: 4 / 3,
-            child: TechniqueView(exercise: exercise),
-          ),
+          AspectRatio(aspectRatio: 0.95, child: TechniqueView(exercise: exercise)),
           const SizedBox(height: 16),
           Text('${exercise.muscleGroup} · ${exercise.equipment}', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),

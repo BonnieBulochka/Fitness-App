@@ -10,7 +10,6 @@ import '../../widgets/requires_registration.dart';
 import '../../services/achievements.dart';
 import '../../services/health_service.dart';
 import '../foods/food_search_screen.dart';
-import '../foods/meal_scan_screen.dart';
 
 class DiaryScreen extends ConsumerWidget {
   const DiaryScreen({super.key});
@@ -22,12 +21,6 @@ class DiaryScreen extends ConsumerWidget {
         title: const Text('Food diary'),
         actions: [
           if (ref.watch(accountProvider).canTrack) ...[
-            IconButton(
-              key: const Key('mealScan'),
-              tooltip: 'Scan a meal (AI)',
-              icon: const Icon(Icons.photo_camera_outlined),
-              onPressed: () => _pickMealThen(context, ref, (mealId) => MealScanScreen(mealId: mealId)),
-            ),
             IconButton(
               key: const Key('addFood'),
               tooltip: 'Add food',

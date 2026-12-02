@@ -13,7 +13,7 @@ enum FitnessGoal {
   final String description;
 }
 
-enum Sex { female, male }
+enum Sex { female, male, other }
 
 enum ActivityLevel {
   sedentary('Mostly sitting', 'Desk job, < 5,000 steps', 1.2),
@@ -70,6 +70,13 @@ class UserProfile {
   final TrainingPlace place;
   final String placeOther;
   final List<String> targetAreas;
+
+  /// Free text when sex is "other".
+  final String sexOther;
+
+  /// True once the AI-coach questionnaire (focus areas, training, recovery,
+  /// nutrition) has been answered. Registration only asks the basics.
+  final bool coachIntakeDone;
   final double sleepHours;
   final int stress; // 1–5
   final DietStyle diet;
@@ -91,6 +98,8 @@ class UserProfile {
     this.place = TrainingPlace.gym,
     this.placeOther = '',
     this.targetAreas = const [],
+    this.sexOther = '',
+    this.coachIntakeDone = false,
     this.sleepHours = 7,
     this.stress = 3,
     this.diet = DietStyle.omnivore,
@@ -101,7 +110,15 @@ class UserProfile {
   });
 
   /// Mifflin–St Jeor.
-  double get bmr => 10 * weightKg + 6.25 * heightCm - 5 * age + (sex == Sex.male ? 5 : -161);
+  double get bmr =>
+      10 * weightKg +
+      6.25 * heightCm -
+      5 * age +
+      switch (sex) {
+        Sex.male => 5,
+        Sex.female => -161,
+        Sex.other => -78, // midpoint of the two formulas
+      };
 
   double get tdee => bmr * activity.factor;
 
@@ -143,6 +160,8 @@ class UserProfile {
     'place': place.name,
     'placeOther': placeOther,
     'targetAreas': targetAreas,
+    'sexOther': sexOther,
+    'coachIntakeDone': coachIntakeDone,
     'sleepHours': sleepHours,
     'stress': stress,
     'diet': diet.name,
@@ -165,6 +184,8 @@ class UserProfile {
     place: TrainingPlace.values.byName(j['place'] as String),
     placeOther: j['placeOther'] as String? ?? '',
     targetAreas: (j['targetAreas'] as List? ?? []).cast<String>(),
+    sexOther: j['sexOther'] as String? ?? '',
+    coachIntakeDone: j['coachIntakeDone'] as bool? ?? false,
     sleepHours: (j['sleepHours'] as num).toDouble(),
     stress: j['stress'] as int,
     diet: DietStyle.values.byName(j['diet'] as String),

@@ -2,14 +2,18 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// A faceless mannequin that demonstrates exercises.
+import '../art/bonnie.dart';
+
+/// A 3D, faceless male mannequin (or Bonnie) that demonstrates exercises and
+/// can be viewed from any angle.
 ///
-/// World units are metres-ish, y points up, the floor is y = 0. In the side
-/// view the dummy faces +x. Angles are in degrees:
-/// * torso: from vertical-up, positive leaning towards +x;
-/// * limbs: from straight-down, positive swinging towards +x.
-/// In the front view the "near" limbs hang from the right side (+x) of the
-/// body and the "far" ones from the left side (-x).
+/// Keyframes are written in 2D, in the plane the movement happens in:
+/// * [DummyView.side] – sagittal plane, the dummy faces +x;
+/// * [DummyView.front] – frontal plane (lateral raises, side plank …).
+/// Angles are in degrees; torso from vertical-up, limbs from straight-down,
+/// positive towards +x of that 2D drawing. World units ≈ metres, y up,
+/// floor at y = 0. The joints are solved in 3D and projected through a
+/// camera that orbits around the vertical axis.
 
 enum DummyView { side, front }
 
@@ -20,7 +24,7 @@ class Pose {
   final double nThigh, nShin, fThigh, fShin;
   final double nUpper, nFore, fUpper, fFore;
 
-  /// < 1 shortens the thighs, for a thigh pointing at the viewer (front view, seated).
+  /// < 1 shortens the thighs (used for seated front-view moves).
   final double thighScale;
 
   const Pose({
@@ -77,11 +81,13 @@ enum Kit {
   kettlebell,
 }
 
-/// Static scenery: bench, box, machine pad, wall.
+/// Static scenery: a box drawn from its 2D rectangle (in the move's plane)
+/// and a depth across that plane.
 class Prop {
-  final Rect rect; // world coordinates, top > bottom
+  final Rect rect; // top > bottom, as in the 2D drawing
   final bool dark;
-  const Prop(this.rect, {this.dark = false});
+  final double depth; // half-depth across the plane
+  const Prop(this.rect, {this.dark = false, this.depth = 0.28});
 }
 
 class Move {
@@ -91,13 +97,9 @@ class Move {
   final Offset anchorAt;
   final Kit kit;
   final List<Prop> props;
-
-  /// Pulley position for cable exercises.
   final Offset? pulley;
   final int reps;
   final double secondsPerRep;
-
-  /// Holds (planks) breathe gently instead of moving between keys.
   final bool hold;
 
   const Move({
@@ -115,7 +117,9 @@ class Move {
 
   Duration get duration => Duration(milliseconds: (reps * secondsPerRep * 1000).round());
 
-  /// Pose at time [t] in [0, 1) of the whole clip.
+  /// Camera angle that shows the movement best by default.
+  double get defaultYaw => view == DummyView.front ? 90 : 30;
+
   Pose poseAt(double t) {
     if (keys.length == 1) return keys.first;
     final rep = (t * reps) % 1.0;
@@ -123,60 +127,115 @@ class Move {
       final b = (1 - math.cos(rep * 2 * math.pi)) / 2;
       return keys[0].lerp(keys[1], b);
     }
-    // There and back: 0 → 1 → … → n-1 → … → 0 with short pauses at the ends.
     final path = [...keys, ...keys.reversed.skip(1)];
     final segs = path.length - 1;
     final phase = rep * segs;
     final i = phase.floor().clamp(0, segs - 1);
     var f = phase - i;
-    f = ((f - 0.08) / 0.84).clamp(0.0, 1.0); // brief pause at each key
-    f = f < 0.5 ? 2 * f * f : 1 - math.pow(-2 * f + 2, 2) / 2; // ease in-out
+    f = ((f - 0.08) / 0.84).clamp(0.0, 1.0);
+    f = f < 0.5 ? 2 * f * f : 1 - math.pow(-2 * f + 2, 2) / 2;
     return path[i].lerp(path[i + 1], f);
   }
 }
 
-/// Segment lengths.
-abstract final class Body {
-  static const torso = 0.52, neck = 0.07, headR = 0.1;
-  static const upper = 0.29, fore = 0.27, thigh = 0.44, shin = 0.43, foot = 0.13;
-  static const shoulderHalf = 0.19, hipHalf = 0.1;
+// ---------------------------------------------------------------- 3D maths
+
+class V3 {
+  final double x, y, z;
+  const V3(this.x, this.y, this.z);
+  static const zero = V3(0, 0, 0);
+  V3 operator +(V3 o) => V3(x + o.x, y + o.y, z + o.z);
+  V3 operator -(V3 o) => V3(x - o.x, y - o.y, z - o.z);
+  V3 operator *(double k) => V3(x * k, y * k, z * k);
+  V3 operator /(double k) => V3(x / k, y / k, z / k);
+  double dot(V3 o) => x * o.x + y * o.y + z * o.z;
+  V3 cross(V3 o) => V3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x);
+  double get length => math.sqrt(dot(this));
+  V3 get unit => this / (length == 0 ? 1 : length);
 }
 
-Offset _dir(double deg) => Offset(math.sin(deg * math.pi / 180), -math.cos(deg * math.pi / 180));
-Offset _up(double deg) => Offset(math.sin(deg * math.pi / 180), math.cos(deg * math.pi / 180));
+/// Body measurements (male mannequin).
+abstract final class Body {
+  static const torso = 0.52, neck = 0.08, headR = 0.105;
+  static const upper = 0.29, fore = 0.27, thigh = 0.44, shin = 0.43, foot = 0.14;
+  static const shoulderHalf = 0.2, hipHalf = 0.1;
+}
 
-class Skeleton {
-  final Map<Joint, Offset> j;
-  final Offset nShoulder, fShoulder, nHip, fHip;
-  final Offset nToe, fToe;
-  final Offset spineCtrl;
-  Skeleton(this.j, this.nShoulder, this.fShoulder, this.nHip, this.fHip, this.nToe, this.fToe, this.spineCtrl);
+double _r(double d) => d * math.pi / 180;
 
-  Offset operator [](Joint k) => j[k]!;
+class Skeleton3 {
+  final Map<Joint, V3> j;
+  final V3 nShoulder, fShoulder, nHip, fHip, nToe, fToe;
+  final V3 up, front, lat; // torso axes
+  final List<V3> torsoRing; // points of the torso solid, for its outline
+  final V3 spineMid;
+  Skeleton3(
+    this.j,
+    this.nShoulder,
+    this.fShoulder,
+    this.nHip,
+    this.fHip,
+    this.nToe,
+    this.fToe,
+    this.up,
+    this.front,
+    this.lat,
+    this.torsoRing,
+    this.spineMid,
+  );
 
-  static Skeleton solve(Pose p, DummyView view, Joint anchor, Offset anchorAt) {
-    var hip = Offset.zero;
-    final up = _up(p.torso);
+  V3 operator [](Joint k) => j[k]!;
+
+  static Skeleton3 solve(Pose p, DummyView view, Joint anchor, Offset anchorAt) {
+    final frontal = view == DummyView.front;
+    // In-plane horizontal axis (2D +x) and the axis across the plane.
+    final u = frontal ? const V3(0, 0, 1) : const V3(1, 0, 0);
+    final out = frontal ? const V3(1, 0, 0) : const V3(0, 0, 1);
+    const y = V3(0, 1, 0);
+    V3 dir(double deg) => u * math.sin(_r(deg)) + y * -math.cos(_r(deg));
+    V3 upv(double deg) => u * math.sin(_r(deg)) + y * math.cos(_r(deg));
+
+    final up = upv(p.torso);
+    // Sagittal: shoulders sit side by side across the plane. Frontal: they
+    // lie in the plane, tilting with the torso.
+    final across = frontal ? u * math.cos(_r(p.torso)) + y * -math.sin(_r(p.torso)) : out;
+    final front = frontal ? out : up.cross(out); // direction the chest faces
+    const hip = V3.zero;
     final shoulder = hip + up * Body.torso;
-    final front = view == DummyView.front;
-    final across = Offset(math.cos(p.torso * math.pi / 180), -math.sin(p.torso * math.pi / 180));
-    final nSh = front ? shoulder + across * Body.shoulderHalf : shoulder;
-    final fSh = front ? shoulder - across * Body.shoulderHalf : shoulder;
-    final nHip = front ? hip + across * Body.hipHalf : hip;
-    final fHip = front ? hip - across * Body.hipHalf : hip;
-    final head = shoulder + _up(p.torso + p.neck) * (Body.neck + Body.headR) + across * p.head;
-    final nElbow = nSh + _dir(p.nUpper) * Body.upper;
-    final nWrist = nElbow + _dir(p.nFore) * Body.fore;
-    final fElbow = fSh + _dir(p.fUpper) * Body.upper;
-    final fWrist = fElbow + _dir(p.fFore) * Body.fore;
-    final nKnee = nHip + _dir(p.nThigh) * Body.thigh * p.thighScale;
-    final nAnkle = nKnee + _dir(p.nShin) * Body.shin;
-    final fKnee = fHip + _dir(p.fThigh) * Body.thigh * p.thighScale;
-    final fAnkle = fKnee + _dir(p.fShin) * Body.shin;
-    // Feet point forward, perpendicular to the shin (front view: down/out).
-    Offset toe(Offset ankle, double shin, bool near) => front
-        ? ankle + Offset(near ? 0.05 : -0.05, -0.02)
-        : ankle + Offset(math.cos(shin * math.pi / 180), math.sin(shin * math.pi / 180)) * Body.foot;
+    final nSh = shoulder + across * Body.shoulderHalf, fSh = shoulder - across * Body.shoulderHalf;
+    final nHip = hip + across * Body.hipHalf, fHip = hip - across * Body.hipHalf;
+    final head = shoulder + upv(p.torso + p.neck) * (Body.neck + Body.headR) + (frontal ? across : front) * p.head;
+    final nElbow = nSh + dir(p.nUpper) * Body.upper, nWrist = nElbow + dir(p.nFore) * Body.fore;
+    final fElbow = fSh + dir(p.fUpper) * Body.upper, fWrist = fElbow + dir(p.fFore) * Body.fore;
+    final nKnee = nHip + dir(p.nThigh) * Body.thigh * p.thighScale, nAnkle = nKnee + dir(p.nShin) * Body.shin;
+    final fKnee = fHip + dir(p.fThigh) * Body.thigh * p.thighScale, fAnkle = fKnee + dir(p.fShin) * Body.shin;
+    // Feet point forward, perpendicular to the shin (frontal: towards the viewer).
+    V3 toe(V3 ankle, double shin) => frontal
+        ? ankle + out * Body.foot + y * -0.02
+        : ankle + (u * math.cos(_r(shin)) + y * math.sin(_r(shin))) * Body.foot;
+
+    // Torso solid: rings at shoulders, chest, waist and hips (V-taper).
+    final curveDir = frontal ? out : up.cross(out);
+    final spineMid = hip + up * (Body.torso / 2) + curveDir * -p.curve;
+    final ring = <V3>[];
+    for (final (h, w, d) in const [
+      (1.0, 0.2, 0.09),
+      (0.78, 0.19, 0.12),
+      (0.45, 0.14, 0.09),
+      (0.12, 0.15, 0.1),
+      (-0.06, 0.13, 0.09),
+    ]) {
+      // Follow the spine curve (quadratic through hip, mid, shoulder).
+      final t = h.clamp(0.0, 1.0);
+      final c =
+          hip * ((1 - t) * (1 - t)) + (spineMid * 2 - (hip + shoulder) / 2) * (2 * t * (1 - t)) + shoulder * (t * t);
+      final center = h < 0 ? hip + up * (h * Body.torso) : c;
+      for (var k = 0; k < 10; k++) {
+        final a = k / 10 * 2 * math.pi;
+        ring.add(center + across * (math.cos(a) * w) + front * (math.sin(a) * d));
+      }
+    }
+
     var joints = {
       Joint.hip: hip,
       Joint.shoulder: shoulder,
@@ -190,27 +249,46 @@ class Skeleton {
       Joint.farKnee: fKnee,
       Joint.farAnkle: fAnkle,
     };
-    final shift = anchorAt - joints[anchor]!;
+    // Anchor: the 2D anchor point lies in the move's plane (across = 0).
+    final a = joints[anchor]!;
+    final target = u * anchorAt.dx + y * anchorAt.dy + out * a.dot(out);
+    final shift = target - a;
     joints = joints.map((k, v) => MapEntry(k, v + shift));
-    final mid = (hip + shoulder) / 2 + Offset(-up.dy, up.dx) * -p.curve;
-    return Skeleton(
+    return Skeleton3(
       joints,
       nSh + shift,
       fSh + shift,
       nHip + shift,
       fHip + shift,
-      toe(nAnkle, p.nShin, true) + shift,
-      toe(fAnkle, p.fShin, false) + shift,
-      mid + shift,
+      toe(nAnkle, p.nShin) + shift,
+      toe(fAnkle, p.fShin) + shift,
+      up,
+      front,
+      across,
+      [for (final r in ring) r + shift],
+      spineMid + shift,
     );
   }
 }
 
+/// Orbiting camera: yaw 0 looks at the dummy's right side (+z), 90 at its
+/// front, 180 at its left side, 270 at its back.
+class Camera {
+  final double yaw;
+  const Camera(this.yaw);
+  double get _s => math.sin(_r(yaw));
+  double get _c => math.cos(_r(yaw));
+
+  /// Screen x (right) and y (up) in world units, plus depth (larger = closer).
+  (double, double, double) project(V3 p) => (p.x * _c - p.z * _s, p.y, p.x * _s + p.z * _c);
+}
+
 class DummyColors {
-  final Color body, bodyFar, joint, kit, kitDark, floor, prop;
+  final Color body, bodyFar, outline, joint, kit, kitDark, floor, prop;
   const DummyColors({
     required this.body,
     required this.bodyFar,
+    required this.outline,
     required this.joint,
     required this.kit,
     required this.kitDark,
@@ -218,12 +296,25 @@ class DummyColors {
     required this.prop,
   });
 
-  factory DummyColors.of(ThemeData t) {
+  factory DummyColors.of(ThemeData t, {bool bonnie = false}) {
     final dark = t.brightness == Brightness.dark;
+    if (bonnie) {
+      return DummyColors(
+        body: const Color(0xFFF2D9B6),
+        bodyFar: const Color(0xFFD3A47A),
+        outline: const Color(0xFFB98557),
+        joint: const Color(0xFFE2B184),
+        kit: t.colorScheme.primary,
+        kitDark: dark ? const Color(0xFF4A5068) : const Color(0xFF5C6275),
+        floor: t.colorScheme.outlineVariant,
+        prop: dark ? const Color(0xFF2E3348) : const Color(0xFFD6D9E2),
+      );
+    }
     return DummyColors(
-      body: dark ? const Color(0xFFD9DEEA) : const Color(0xFF8A93A8),
-      bodyFar: dark ? const Color(0xFF7D869B) : const Color(0xFFC4CAD6),
-      joint: dark ? const Color(0xFFB4BCCD) : const Color(0xFF6D768C),
+      body: dark ? const Color(0xFFD9DEEA) : const Color(0xFF9AA3B8),
+      bodyFar: dark ? const Color(0xFF8C95AA) : const Color(0xFFC9CED9),
+      outline: dark ? const Color(0xFF9EA7BC) : const Color(0xFF6D768C),
+      joint: dark ? const Color(0xFFB4BCCD) : const Color(0xFF7D869B),
       kit: t.colorScheme.primary,
       kitDark: dark ? const Color(0xFF4A5068) : const Color(0xFF5C6275),
       floor: t.colorScheme.outlineVariant,
@@ -232,256 +323,431 @@ class DummyColors {
   }
 }
 
+/// One thing to draw, sorted far → near.
+class _Part {
+  final double depth;
+  final void Function() draw;
+  _Part(this.depth, this.draw);
+}
+
 class DummyPainter extends CustomPainter {
-  DummyPainter(this.move, this.t, this.colors, this.bounds);
+  DummyPainter(this.move, this.t, this.colors, this.bounds, {this.yaw, this.bonnie = false});
 
   final Move move;
   final double t;
   final DummyColors colors;
   final Rect bounds;
+  final double? yaw;
+  final bool bonnie;
 
-  /// World-space box that contains the whole clip, for a steady camera.
+  /// Screen-space box (world units) containing the clip from every camera
+  /// angle, so the picture doesn't jump when the view changes.
   static Rect boundsOf(Move m) {
-    var r = Rect.fromLTRB(-0.3, 0, 0.3, 0.3);
-    for (var i = 0; i <= 40; i++) {
-      final s = Skeleton.solve(m.poseAt(i / 40), m.view, m.anchor, m.anchorAt);
-      for (final p in [...s.j.values, s.nToe, s.fToe]) {
-        r = r.expandToInclude(Rect.fromCircle(center: p, radius: 0.14));
+    var r = const Rect.fromLTRB(-0.3, 0, 0.3, 0.3);
+    for (var a = 0; a < 360; a += 45) {
+      final cam = Camera(a.toDouble());
+      for (var i = 0; i <= 24; i++) {
+        final s = Skeleton3.solve(m.poseAt(i / 24), m.view, m.anchor, m.anchorAt);
+        for (final p in [...s.j.values, s.nToe, s.fToe]) {
+          final (x, y, _) = cam.project(p);
+          r = r.expandToInclude(Rect.fromCircle(center: Offset(x, y), radius: 0.17));
+        }
+      }
+      for (final p in m.props) {
+        for (final c in _boxCorners(m, p)) {
+          final (x, y, _) = cam.project(c);
+          r = r.expandToInclude(Rect.fromCircle(center: Offset(x, y), radius: 0.01));
+        }
       }
     }
-    for (final p in m.props) {
-      r = r.expandToInclude(Rect.fromLTRB(p.rect.left, p.rect.top, p.rect.right, p.rect.bottom));
+    return Rect.fromLTRB(r.left, math.min(r.top, 0), r.right, r.bottom).inflate(0.06);
+  }
+
+  static List<V3> _boxCorners(Move m, Prop p) {
+    final frontal = m.view == DummyView.front;
+    final out = <V3>[];
+    for (final x in [p.rect.left, p.rect.right]) {
+      for (final yv in [p.rect.top, p.rect.bottom]) {
+        for (final d in [-p.depth, p.depth]) {
+          out.add(frontal ? V3(d, yv, x) : V3(x, yv, d));
+        }
+      }
     }
-    if (m.pulley != null) r = r.expandToInclude(Rect.fromCircle(center: m.pulley!, radius: 0.08));
-    return Rect.fromLTRB(r.left, math.min(r.top, 0), r.right, r.bottom).inflate(0.08);
+    return out;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
+    final cam = Camera(yaw ?? move.defaultYaw);
     final scale = math.min(size.width / bounds.width, size.height / bounds.height);
     final dx = (size.width - bounds.width * scale) / 2, dy = (size.height - bounds.height * scale) / 2;
-    Offset w(Offset p) => Offset(dx + (p.dx - bounds.left) * scale, size.height - dy - (p.dy - bounds.top) * scale);
-    final unit = scale;
+    Offset w(V3 p) {
+      final (x, y, _) = cam.project(p);
+      return Offset(dx + (x - bounds.left) * scale, size.height - dy - (y - bounds.top) * scale);
+    }
 
-    // Floor
-    canvas.drawLine(
-      w(Offset(bounds.left, 0)),
-      w(Offset(bounds.right, 0)),
-      Paint()
-        ..color = colors.floor
-        ..strokeWidth = 2,
+    double depth(V3 p) => cam.project(p).$3;
+    final unit = scale;
+    final pose = move.poseAt(t);
+    final s = Skeleton3.solve(pose, move.view, move.anchor, move.anchorAt);
+
+    // Floor: an ellipse "mat" so the angle reads as 3D.
+    final c0 = w(V3(s[Joint.hip].x, 0, s[Joint.hip].z));
+    canvas.drawOval(
+      Rect.fromCenter(center: c0, width: bounds.width * scale * 0.95, height: 0.22 * unit),
+      Paint()..color = colors.floor.withValues(alpha: 0.35),
     );
-    // Props
+
+    final parts = <_Part>[];
+    final fill = Paint()..style = PaintingStyle.fill;
+
+    // Props (boxes).
     for (final p in move.props) {
-      final r = Rect.fromPoints(w(Offset(p.rect.left, p.rect.top)), w(Offset(p.rect.right, p.rect.bottom)));
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(r, Radius.circular(0.03 * unit)),
-        Paint()..color = p.dark ? colors.kitDark : colors.prop,
+      final corners = _boxCorners(move, p);
+      final pts = corners.map(w).toList();
+      parts.add(
+        _Part(corners.map(depth).reduce(math.min) - 0.5, () {
+          canvas.drawPath(_hull(pts), fill..color = p.dark ? colors.kitDark : colors.prop);
+        }),
       );
     }
 
-    final s = Skeleton.solve(move.poseAt(t), move.view, move.anchor, move.anchorAt);
-    final limb = Paint()
+    void capsule(V3 a, V3 b, double ra, double rb, Color color, {double bias = 0}) {
+      parts.add(
+        _Part((depth(a) + depth(b)) / 2 + bias, () {
+          final pa = w(a), pb = w(b);
+          final d = pb - pa;
+          final len = d.distance;
+          final n = len == 0 ? const Offset(0, 1) : Offset(-d.dy, d.dx) / len;
+          final path = Path()
+            ..moveTo(pa.dx + n.dx * ra * unit, pa.dy + n.dy * ra * unit)
+            ..lineTo(pb.dx + n.dx * rb * unit, pb.dy + n.dy * rb * unit)
+            ..lineTo(pb.dx - n.dx * rb * unit, pb.dy - n.dy * rb * unit)
+            ..lineTo(pa.dx - n.dx * ra * unit, pa.dy - n.dy * ra * unit)
+            ..close();
+          fill.color = color;
+          canvas.drawPath(path, fill);
+          canvas.drawCircle(pa, ra * unit, fill);
+          canvas.drawCircle(pb, rb * unit, fill);
+        }),
+      );
+    }
+
+    final fluff = bonnie ? 1.25 : 1.0;
+    // Which side is nearer the camera decides the shade.
+    final nearCloser = depth(s.nShoulder) >= depth(s.fShoulder);
+    Color shade(bool nearSide) => nearSide == nearCloser ? colors.body : colors.bodyFar;
+
+    for (final near in [true, false]) {
+      final c = shade(near);
+      final sh = near ? s.nShoulder : s.fShoulder;
+      final el = s[near ? Joint.nearElbow : Joint.farElbow], wr = s[near ? Joint.nearWrist : Joint.farWrist];
+      final hp = near ? s.nHip : s.fHip;
+      final kn = s[near ? Joint.nearKnee : Joint.farKnee], an = s[near ? Joint.nearAnkle : Joint.farAnkle];
+      final toe = near ? s.nToe : s.fToe;
+      capsule(sh, el, 0.058 * fluff, 0.044 * fluff, c);
+      capsule(el, wr, 0.046 * fluff, 0.033 * fluff, c);
+      final hand = wr + (wr - el).unit * 0.05;
+      capsule(wr, hand, 0.034 * fluff, 0.036 * fluff, c, bias: 0.001);
+      capsule(hp, kn, 0.08 * fluff, 0.056 * fluff, c);
+      capsule(kn, an, 0.056 * fluff, 0.038 * fluff, c);
+      capsule(an, toe, 0.036 * fluff, 0.03 * fluff, c, bias: 0.001);
+      // Mannequin ball joints.
+      if (!bonnie) {
+        for (final jt in [el, kn]) {
+          parts.add(_Part(depth(jt) + 0.002, () => canvas.drawCircle(w(jt), 0.03 * unit, fill..color = colors.joint)));
+        }
+      }
+    }
+
+    // Torso: outline of the solid's rings (chest, V-taper, pelvis).
+    final torsoPts = s.torsoRing.map(w).toList();
+    parts.add(
+      _Part(depth(s.spineMid), () {
+        final hull = _hull(torsoPts);
+        canvas.drawPath(hull, fill..color = colors.body);
+        canvas.drawPath(
+          hull,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.012 * unit
+            ..color = colors.outline.withValues(alpha: 0.45),
+        );
+        // A subtle chest line so the front reads as front.
+        final chest = s[Joint.shoulder] - s.up * 0.18 + s.front * 0.11;
+        if (depth(chest) > depth(s.spineMid)) {
+          canvas.drawArc(
+            Rect.fromCenter(center: w(chest), width: 0.22 * unit, height: 0.09 * unit),
+            0.2,
+            math.pi - 0.4,
+            false,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.01 * unit
+              ..color = colors.outline.withValues(alpha: 0.5),
+          );
+        }
+      }),
+    );
+
+    if (bonnie) {
+      // A little fluffy tail, at the back of the hips.
+      final tail = s[Joint.hip] - s.front * 0.13 + s.up * 0.06;
+      parts.add(
+        _Part(depth(tail), () {
+          for (var i = 0; i < 5; i++) {
+            canvas.drawCircle(
+              w(tail) + Offset(math.cos(i * 1.3) * 0.03 * unit, math.sin(i * 1.3) * 0.03 * unit),
+              0.035 * unit,
+              fill..color = const Color(0xFFE2B184),
+            );
+          }
+        }),
+      );
+    }
+
+    // Neck + head.
+    capsule(s[Joint.shoulder], s[Joint.head], 0.05 * fluff, 0.045, colors.body);
+    parts.add(
+      _Part(depth(s[Joint.head]) + 0.01, () {
+        final h = w(s[Joint.head]);
+        // Facing away from the camera: back of the head, no face.
+        final away = cam.project(s.front).$3 < -0.35;
+        if (bonnie && away) {
+          final r = Body.headR * 1.45 * unit;
+          for (final dx in [-1.0, 1.0]) {
+            canvas.drawOval(
+              Rect.fromCenter(center: h + Offset(dx * r * 0.85, r * 0.45), width: r * 0.8, height: r * 1.5),
+              fill..color = const Color(0xFFC98E5E),
+            );
+          }
+          canvas.drawCircle(h, r, fill..color = colors.body);
+          for (var i = 0; i < 10; i++) {
+            canvas.drawCircle(
+              h + Offset(math.cos(i * 0.63) * r * 0.85, math.sin(i * 0.63) * r * 0.85),
+              r * 0.25,
+              fill..color = colors.body,
+            );
+          }
+        } else if (bonnie) {
+          final size = Body.headR * 2.9 * unit / 0.6;
+          canvas.save();
+          canvas.translate(h.dx - size * 0.5, h.dy - size * 0.53);
+          paintBonnie(canvas, size, background: false);
+          canvas.restore();
+        } else {
+          canvas.drawOval(
+            Rect.fromCenter(center: h, width: Body.headR * 1.75 * unit, height: Body.headR * 2.2 * unit),
+            fill..color = colors.body,
+          );
+        }
+      }),
+    );
+
+    _kit(canvas, parts, s, w, depth, unit, cam);
+
+    parts.sort((a, b) => a.depth.compareTo(b.depth));
+    for (final p in parts) {
+      p.draw();
+    }
+  }
+
+  void _kit(
+    Canvas canvas,
+    List<_Part> parts,
+    Skeleton3 s,
+    Offset Function(V3) w,
+    double Function(V3) depth,
+    double unit,
+    Camera cam,
+  ) {
+    final lat = move.view == DummyView.front ? const V3(1, 0, 0) : const V3(0, 0, 1);
+    final kit = Paint()..color = colors.kit;
+    final dark = Paint()..color = colors.kitDark;
+    final line = Paint()
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
+    final mid = (s[Joint.nearWrist] + s[Joint.farWrist]) / 2;
+    // How face-on a disk whose normal is [lat] looks.
+    final faceOn = cam.project(lat).$3.abs();
 
-    void seg(Offset a, Offset b, double width, Color c) => canvas.drawLine(
-      w(a),
-      w(b),
-      limb
-        ..color = c
-        ..strokeWidth = width * unit,
+    void plate(V3 c, double r) => parts.add(
+      _Part(depth(c), () {
+        final p = w(c);
+        final rect = Rect.fromCenter(center: p, width: r * 2 * math.max(0.18, faceOn) * unit, height: r * 2 * unit);
+        canvas.drawOval(rect, kit);
+        canvas.drawOval(Rect.fromCenter(center: p, width: rect.width * 0.3, height: rect.height * 0.3), dark);
+      }),
     );
-
-    // Cable / band / rope behind the body.
-    final kitLine = Paint()
-      ..color = colors.kitDark
-      ..strokeWidth = 0.012 * unit
-      ..strokeCap = StrokeCap.round;
-    if (move.pulley != null) {
-      final to = move.kit == Kit.cableAnkle ? s[Joint.nearAnkle] : s[Joint.nearWrist];
-      canvas.drawLine(w(move.pulley!), w(to), kitLine);
-      canvas.drawCircle(w(move.pulley!), 0.035 * unit, Paint()..color = colors.kitDark);
+    void bar(V3 a, V3 b, double width) => parts.add(
+      _Part((depth(a) + depth(b)) / 2, () {
+        canvas.drawLine(
+          w(a),
+          w(b),
+          line
+            ..color = colors.kitDark
+            ..strokeWidth = width * unit,
+        );
+      }),
+    );
+    void barbell(V3 c) {
+      bar(c + lat * 0.62, c - lat * 0.62, 0.025);
+      plate(c + lat * 0.5, 0.17);
+      plate(c - lat * 0.5, 0.17);
     }
-    if (move.kit == Kit.rope) {
-      final rot = (t * move.reps * 2) % 1.0 * 2 * math.pi;
-      final hands = s[Joint.nearWrist];
-      final c = Offset(s[Joint.hip].dx, (hands.dy + 0) / 2);
-      final ry = (hands.dy - s[Joint.nearAnkle].dy) / 2 + 0.12;
-      final path = Path();
-      for (var i = 0; i <= 24; i++) {
-        final a = i / 24 * math.pi;
-        final p = c + Offset(math.cos(rot) * 0.28 * math.sin(a), ry * math.cos(a));
-        i == 0 ? path.moveTo(w(p).dx, w(p).dy) : path.lineTo(w(p).dx, w(p).dy);
+
+    void dumbbell(V3 c, {bool vertical = false}) {
+      final axis = vertical ? const V3(0, 1, 0) : lat;
+      bar(c + axis * 0.1, c - axis * 0.1, 0.03);
+      for (final e in [c + axis * 0.09, c - axis * 0.09]) {
+        parts.add(_Part(depth(e), () => canvas.drawCircle(w(e), 0.05 * unit, dark)));
       }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = colors.kit
-          ..strokeWidth = 0.01 * unit,
-      );
     }
 
-    final far = colors.bodyFar, near = colors.body;
-    // Far side first.
-    seg(s.fHip, s[Joint.farKnee], 0.085, far);
-    seg(s[Joint.farKnee], s[Joint.farAnkle], 0.07, far);
-    seg(s[Joint.farAnkle], s.fToe, 0.05, far);
-    seg(s.fShoulder, s[Joint.farElbow], 0.065, far);
-    seg(s[Joint.farElbow], s[Joint.farWrist], 0.055, far);
-    _hand(canvas, w, s[Joint.farWrist], unit, far, s[Joint.farElbow]);
-
-    // Torso as a soft capsule along the (possibly curved) spine.
-    final spine = Path()
-      ..moveTo(w(s[Joint.hip]).dx, w(s[Joint.hip]).dy)
-      ..quadraticBezierTo(w(s.spineCtrl).dx, w(s.spineCtrl).dy, w(s[Joint.shoulder]).dx, w(s[Joint.shoulder]).dy);
-    if (move.view == DummyView.front) {
-      final torso = Path()
-        ..moveTo(w(s.nShoulder).dx, w(s.nShoulder).dy)
-        ..lineTo(w(s.fShoulder).dx, w(s.fShoulder).dy)
-        ..lineTo(w(s.fHip).dx, w(s.fHip).dy)
-        ..lineTo(w(s.nHip).dx, w(s.nHip).dy)
-        ..close();
-      canvas.drawPath(
-        torso,
-        Paint()
-          ..color = near
-          ..style = PaintingStyle.fill
-          ..strokeJoin = StrokeJoin.round,
-      );
-      canvas.drawPath(
-        torso,
-        Paint()
-          ..color = near
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.08 * unit
-          ..strokeJoin = StrokeJoin.round,
-      );
-    } else {
-      canvas.drawPath(
-        spine,
-        Paint()
-          ..color = near
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = 0.17 * unit,
-      );
-    }
-    // Neck + head (no face).
-    seg(s[Joint.shoulder], s[Joint.head], 0.06, near);
-    canvas.drawOval(
-      Rect.fromCenter(center: w(s[Joint.head]), width: Body.headR * 1.75 * unit, height: Body.headR * 2.15 * unit),
-      Paint()..color = near,
-    );
-
-    // Barbell on the back / dumbbell at the chest sit between far and near arm.
-    _kit(canvas, w, s, unit, behind: true);
-
-    // Near side.
-    seg(s.nHip, s[Joint.nearKnee], 0.095, near);
-    seg(s[Joint.nearKnee], s[Joint.nearAnkle], 0.075, near);
-    seg(s[Joint.nearAnkle], s.nToe, 0.055, near);
-    seg(s.nShoulder, s[Joint.nearElbow], 0.07, near);
-    seg(s[Joint.nearElbow], s[Joint.nearWrist], 0.06, near);
-    _hand(canvas, w, s[Joint.nearWrist], unit, near, s[Joint.nearElbow]);
-    for (final jt in [Joint.nearKnee, Joint.nearElbow]) {
-      canvas.drawCircle(w(s[jt]), 0.028 * unit, Paint()..color = colors.joint);
-    }
-    _kit(canvas, w, s, unit, behind: false);
-  }
-
-  void _hand(Canvas canvas, Offset Function(Offset) w, Offset wrist, double unit, Color c, Offset elbow) {
-    final d = wrist - elbow;
-    final n = d / d.distance;
-    canvas.drawCircle(w(wrist + n * 0.035), 0.04 * unit, Paint()..color = c);
-  }
-
-  void _plate(Canvas canvas, Offset center, double unit) {
-    canvas.drawCircle(center, 0.17 * unit, Paint()..color = colors.kit);
-    canvas.drawCircle(center, 0.05 * unit, Paint()..color = colors.kitDark);
-  }
-
-  void _dumbbell(Canvas canvas, Offset Function(Offset) w, Offset at, double unit, {bool vertical = false}) {
-    final c = w(at);
-    final rect = vertical
-        ? Rect.fromCenter(center: c, width: 0.07 * unit, height: 0.2 * unit)
-        : Rect.fromCenter(center: c, width: 0.2 * unit, height: 0.07 * unit);
-    canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(0.02 * unit)), Paint()..color = colors.kit);
-    final bell = Paint()..color = colors.kitDark;
-    if (vertical) {
-      canvas.drawCircle(c + Offset(0, -0.09 * unit), 0.05 * unit, bell);
-      canvas.drawCircle(c + Offset(0, 0.09 * unit), 0.05 * unit, bell);
-    } else {
-      canvas.drawCircle(c + Offset(-0.09 * unit, 0), 0.05 * unit, bell);
-      canvas.drawCircle(c + Offset(0.09 * unit, 0), 0.05 * unit, bell);
-    }
-  }
-
-  void _kit(Canvas canvas, Offset Function(Offset) w, Skeleton s, double unit, {required bool behind}) {
-    final pose = move.poseAt(t);
-    final up = _up(pose.torso);
-    final back = Offset(-up.dy, up.dx); // towards the dummy's back
     switch (move.kit) {
-      case Kit.barbellBack when behind:
-        _plate(canvas, w(s[Joint.shoulder] + back * 0.07 + up * -0.02), unit);
-      case Kit.barbellHands when !behind:
-        _plate(canvas, w(s[Joint.nearWrist] + const Offset(0, -0.02)), unit);
-      case Kit.barbellHip when !behind:
-        _plate(canvas, w(s[Joint.hip] + up * 0.02 + Offset(up.dy, -up.dx) * -0.12), unit);
-      case Kit.dumbbells when !behind:
-        _dumbbell(canvas, w, s[Joint.nearWrist], unit, vertical: move.view == DummyView.front);
-        if (move.view == DummyView.front) _dumbbell(canvas, w, s[Joint.farWrist], unit, vertical: true);
-      case Kit.dumbbellNear when !behind:
-        _dumbbell(canvas, w, s[Joint.nearWrist], unit);
-      case Kit.dumbbellChest when !behind:
-        _dumbbell(canvas, w, s[Joint.nearWrist] + const Offset(0.02, 0.04), unit, vertical: true);
-      case Kit.kettlebell when !behind:
-        canvas.drawCircle(w(s[Joint.nearWrist] + const Offset(0, -0.1)), 0.08 * unit, Paint()..color = colors.kit);
-      case Kit.band when !behind:
-        canvas.drawLine(
-          w(s[Joint.nearWrist]),
-          w(s[Joint.farWrist]),
-          Paint()
-            ..color = colors.kit
-            ..strokeWidth = 0.025 * unit
-            ..strokeCap = StrokeCap.round,
+      case Kit.barbellBack:
+        barbell(s[Joint.shoulder] - s.front * 0.08 - s.up * 0.02);
+      case Kit.barbellHands || Kit.latBar:
+        if (move.kit == Kit.latBar) {
+          bar(mid + lat * 0.45, mid - lat * 0.45, 0.03);
+        } else {
+          barbell(mid);
+        }
+      case Kit.barbellHip:
+        barbell(s[Joint.hip] + s.up * 0.02 + s.front * 0.13);
+      case Kit.dumbbells:
+        dumbbell(s[Joint.nearWrist]);
+        dumbbell(s[Joint.farWrist]);
+      case Kit.dumbbellNear:
+        dumbbell(s[Joint.nearWrist]);
+      case Kit.dumbbellChest:
+        dumbbell(mid + s.front * 0.03, vertical: true);
+      case Kit.kettlebell:
+        parts.add(_Part(depth(mid), () => canvas.drawCircle(w(mid - const V3(0, 0.1, 0)), 0.08 * unit, kit)));
+      case Kit.band:
+        parts.add(
+          _Part(depth(mid) + 0.05, () {
+            canvas.drawLine(
+              w(s[Joint.nearWrist]),
+              w(s[Joint.farWrist]),
+              line
+                ..color = colors.kit
+                ..strokeWidth = 0.025 * unit,
+            );
+          }),
         );
-      case Kit.latBar when !behind:
-        final c = s[Joint.nearWrist];
-        canvas.drawLine(
-          w(c + const Offset(-0.12, 0.01)),
-          w(c + const Offset(0.12, -0.01)),
-          Paint()
-            ..color = colors.kit
-            ..strokeWidth = 0.03 * unit
-            ..strokeCap = StrokeCap.round,
-        );
-      case Kit.cableHands when !behind:
-        canvas.drawCircle(w(s[Joint.nearWrist]), 0.03 * unit, Paint()..color = colors.kit);
+      case Kit.rope:
+        final rot = (t * move.reps * 2) % 1.0 * 2 * math.pi;
+        final hw = (s[Joint.nearWrist] - s[Joint.farWrist]).length / 2 + 0.05;
+        final radius = (mid.y - s[Joint.nearAnkle].y) + 0.12;
+        final down = const V3(0, -1, 0);
+        final fwd = lat.cross(down) * -1;
+        final pts = <V3>[
+          for (var i = 0; i <= 24; i++)
+            () {
+              final a = i / 24 * math.pi;
+              final r = (down * math.cos(rot) + fwd * math.sin(rot)) * (radius * math.sin(a));
+              return mid + lat * (hw * math.cos(a)) + r;
+            }(),
+        ];
+        for (var i = 0; i < pts.length - 1; i++) {
+          parts.add(
+            _Part((depth(pts[i]) + depth(pts[i + 1])) / 2, () {
+              canvas.drawLine(
+                w(pts[i]),
+                w(pts[i + 1]),
+                line
+                  ..color = colors.kit
+                  ..strokeWidth = 0.012 * unit,
+              );
+            }),
+          );
+        }
       default:
         break;
     }
+    if (move.pulley != null) {
+      final pulley = move.view == DummyView.front
+          ? V3(0, move.pulley!.dy, move.pulley!.dx)
+          : V3(move.pulley!.dx, move.pulley!.dy, 0);
+      final to = move.kit == Kit.cableAnkle ? s[Joint.nearAnkle] : mid;
+      parts.add(
+        _Part(depth(pulley) - 0.3, () {
+          canvas.drawLine(
+            w(pulley),
+            w(to),
+            line
+              ..color = colors.kitDark
+              ..strokeWidth = 0.012 * unit,
+          );
+          canvas.drawCircle(w(pulley), 0.035 * unit, dark);
+          if (move.kit != Kit.cableAnkle) canvas.drawCircle(w(to), 0.03 * unit, kit);
+        }),
+      );
+    }
+  }
+
+  /// Convex hull of screen points as a path (monotone chain).
+  static Path _hull(List<Offset> pts) {
+    final p = [...pts]..sort((a, b) => a.dx != b.dx ? a.dx.compareTo(b.dx) : a.dy.compareTo(b.dy));
+    double cross(Offset o, Offset a, Offset b) => (a.dx - o.dx) * (b.dy - o.dy) - (a.dy - o.dy) * (b.dx - o.dx);
+    final lower = <Offset>[], upper = <Offset>[];
+    for (final q in p) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower.last, q) <= 0) {
+        lower.removeLast();
+      }
+      lower.add(q);
+    }
+    for (final q in p.reversed) {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper.last, q) <= 0) {
+        upper.removeLast();
+      }
+      upper.add(q);
+    }
+    final h = [...lower..removeLast(), ...upper..removeLast()];
+    final path = Path();
+    for (var i = 0; i < h.length; i++) {
+      i == 0 ? path.moveTo(h[i].dx, h[i].dy) : path.lineTo(h[i].dx, h[i].dy);
+    }
+    return path..close();
   }
 
   @override
-  bool shouldRepaint(DummyPainter old) => old.t != t || old.move != move || old.colors != colors;
+  bool shouldRepaint(DummyPainter old) =>
+      old.t != t || old.move != move || old.colors != colors || old.yaw != yaw || old.bonnie != bonnie;
 }
 
-/// Loops a [Move] forever.
+/// Camera presets shown under the player.
+enum CameraView {
+  side('Side', 0),
+  threeQuarter('¾', 35),
+  front('Front', 90),
+  back('Back', 270),
+  orbit('360°', null);
+
+  const CameraView(this.label, this.yaw);
+  final String label;
+  final double? yaw;
+}
+
+/// Loops a [Move] and lets the user change the camera angle.
 class DummyPlayer extends StatefulWidget {
-  const DummyPlayer({super.key, required this.move, this.playing = true});
+  const DummyPlayer({super.key, required this.move, this.playing = true, this.bonnie = false, this.controls = true});
 
   final Move move;
   final bool playing;
+  final bool bonnie;
+  final bool controls;
 
   @override
   State<DummyPlayer> createState() => _DummyPlayerState();
 }
 
-class _DummyPlayerState extends State<DummyPlayer> with SingleTickerProviderStateMixin {
+class _DummyPlayerState extends State<DummyPlayer> with TickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: widget.move.duration);
+  late final AnimationController _orbit = AnimationController(vsync: this, duration: const Duration(seconds: 12));
   late Rect _bounds = DummyPainter.boundsOf(widget.move);
+  CameraView? _view;
 
   @override
   void initState() {
@@ -502,16 +768,53 @@ class _DummyPlayerState extends State<DummyPlayer> with SingleTickerProviderStat
   @override
   void dispose() {
     _c.dispose();
+    _orbit.dispose();
     super.dispose();
+  }
+
+  double get _yaw {
+    final v = _view;
+    if (v == null) return widget.move.defaultYaw;
+    if (v == CameraView.orbit) return widget.move.defaultYaw + _orbit.value * 360;
+    return v.yaw!;
+  }
+
+  void _select(CameraView v) {
+    setState(() => _view = v);
+    v == CameraView.orbit ? _orbit.repeat() : _orbit.stop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = DummyColors.of(Theme.of(context));
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, _) =>
-          CustomPaint(painter: DummyPainter(widget.move, _c.value, colors, _bounds), size: Size.infinite),
+    final colors = DummyColors.of(Theme.of(context), bonnie: widget.bonnie);
+    final player = AnimatedBuilder(
+      animation: Listenable.merge([_c, _orbit]),
+      builder: (_, _) => CustomPaint(
+        painter: DummyPainter(widget.move, _c.value, colors, _bounds, yaw: _yaw, bonnie: widget.bonnie),
+        size: Size.infinite,
+      ),
+    );
+    if (!widget.controls) return player;
+    return Column(
+      children: [
+        Expanded(child: player),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final v in CameraView.values)
+              ChoiceChip(
+                key: Key('cam_${v.name}'),
+                visualDensity: VisualDensity.compact,
+                label: Text(v.label),
+                selected:
+                    (_view ?? (widget.move.view == DummyView.front ? CameraView.front : CameraView.threeQuarter)) == v,
+                onSelected: (_) => _select(v),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

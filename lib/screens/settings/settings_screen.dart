@@ -52,10 +52,23 @@ class SettingsScreen extends ConsumerWidget {
           if (account.canTrack)
             ListTile(
               leading: const Icon(Icons.track_changes),
-              title: const Text('My goal & questionnaire'),
+              title: const Text('My goal, body & activity'),
               subtitle: Text(ref.watch(profileProvider)?.goal.label ?? 'Not filled in yet'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen())),
+            ),
+          if (account.canTrack && account.premium)
+            ListTile(
+              leading: const Icon(Icons.assignment_ind_outlined),
+              title: const Text('AI coach questionnaire'),
+              subtitle: Text(
+                ref.watch(profileProvider)?.coachIntakeDone ?? false
+                    ? 'Focus areas, training, recovery, nutrition'
+                    : 'Not filled in yet – your coach needs it',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true))),
             ),
           ListTile(
             leading: const Icon(Icons.flag_outlined),

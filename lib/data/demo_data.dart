@@ -50,6 +50,7 @@ void loadDemoAccount(WidgetRef ref) {
           sleepHours: 7,
           mealsPerDay: 4,
           targetAreas: ['Rounder, bigger glutes', 'Tiny waist', 'Defined back / V-taper'],
+          coachIntakeDone: true,
           notes: 'Would love to do a bikini competition next year.',
         ),
       );

@@ -10,11 +10,18 @@ import '../../theme.dart';
 import '../../widgets/technique_button.dart';
 import '../settings/check_in_day.dart';
 
-/// Onboarding questionnaire: goal, body, lifestyle, training and nutrition.
-/// Sets the starting macro goals and the first check-in, and gives the AI
-/// coach what it needs to plan workouts and adjust macros.
+enum _Step { goal, body, measurements, activity, basicsResult, targets, recovery, training, nutrition, plan }
+
+/// Two questionnaires in one screen:
+/// * basics (at registration): goal, body, measurements, activity – what
+///   self-tracking needs; ends with calorie, macro, step and water targets;
+/// * coach intake (after subscribing to the AI coach): focus areas,
+///   recovery, training, nutrition – then the coach analyses everything and
+///   presents a personal plan.
 class QuestionnaireScreen extends ConsumerStatefulWidget {
-  const QuestionnaireScreen({super.key});
+  const QuestionnaireScreen({super.key, this.coach = false});
+
+  final bool coach;
 
   @override
   ConsumerState<QuestionnaireScreen> createState() => _QuestionnaireScreenState();
@@ -23,7 +30,21 @@ class QuestionnaireScreen extends ConsumerStatefulWidget {
 class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   final _pages = PageController();
   int _page = 0;
-  static const _count = 8; // 7 question pages + the plan
+  late final List<_Step> _steps = widget.coach
+      ? [
+          if (ref.read(profileProvider) == null) ...[_Step.goal, _Step.body, _Step.measurements, _Step.activity],
+          _Step.targets,
+          _Step.recovery,
+          _Step.training,
+          _Step.nutrition,
+          _Step.plan,
+        ]
+      : const [_Step.goal, _Step.body, _Step.measurements, _Step.activity, _Step.basicsResult];
+  int get _count => _steps.length;
+  _Step get _step => _steps[_page];
+  final _sexOther = TextEditingController();
+  final _targetOther = TextEditingController();
+  bool _coachDone = false;
 
   FitnessGoal? _goal;
   Sex _sex = Sex.female;
@@ -71,7 +92,14 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       _days = p.trainingDaysPerWeek;
       _place = p.place;
       _placeOther.text = p.placeOther;
-      _targets.addAll(p.targetAreas);
+      _targets.addAll(p.targetAreas.where((a) => !a.startsWith('Other: ')));
+      final other = p.targetAreas.where((a) => a.startsWith('Other: '));
+      if (other.isNotEmpty) {
+        _targets.add('Other');
+        _targetOther.text = other.first.substring(7);
+      }
+      _sexOther.text = p.sexOther;
+      _coachDone = p.coachIntakeDone;
       _diet = p.diet;
       _meals = p.mealsPerDay;
       _allergies.text = p.allergies;
@@ -97,7 +125,13 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       trainingDaysPerWeek: _days,
       place: _place,
       placeOther: _placeOther.text.trim(),
-      targetAreas: _targets.toList(),
+      targetAreas: [
+        for (final a in _targets)
+          if (a != 'Other') a,
+        if (_targets.contains('Other') && _targetOther.text.trim().isNotEmpty) 'Other: ${_targetOther.text.trim()}',
+      ],
+      sexOther: _sex == Sex.other ? _sexOther.text.trim() : '',
+      coachIntakeDone: _coachDone || widget.coach,
       sleepHours: _sleep,
       stress: _stress,
       diet: _diet,
@@ -108,9 +142,9 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     );
   }
 
-  String? get _blocker => switch (_page) {
-    0 when _goal == null => 'Choose your goal',
-    1 when int.tryParse(_age.text) == null || _d(_height) == null || _d(_weight) == null =>
+  String? get _blocker => switch (_step) {
+    _Step.goal when _goal == null => 'Choose your goal',
+    _Step.body when int.tryParse(_age.text) == null || _d(_height) == null || _d(_weight) == null =>
       'Enter your age, height and weight',
     _ => null,
   };
@@ -123,7 +157,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     }
     FocusScope.of(context).unfocus();
     if (_page == _count - 1) return _finish();
-    if (_page == _count - 2) {
+    if (_steps[_page + 1] == _Step.plan) {
       _analyse();
       return;
     }
@@ -152,6 +186,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       setState(() => _analysisStep = i);
     }
     _checkInDay = ref.read(checkInReminderProvider).weekday;
+    // The page view stays mounted under the animation, so it can jump.
     _pages.jumpToPage(_count - 1);
     setState(() => _analysing = false);
   }
@@ -167,14 +202,18 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           ActivityGoals(
             steps: plan.steps,
             waterMl: plan.waterMl,
-            workoutsPerWeek: p.trainingDaysPerWeek,
-            cardioMinutesPerWeek: plan.cardioMinutesPerWeek,
+            workoutsPerWeek: widget.coach ? p.trainingDaysPerWeek : ref.read(activityGoalsProvider).workoutsPerWeek,
+            cardioMinutesPerWeek: widget.coach
+                ? plan.cardioMinutesPerWeek
+                : ref.read(activityGoalsProvider).cardioMinutesPerWeek,
           ),
         );
-    final r = ref.read(checkInReminderProvider);
-    ref
-        .read(checkInReminderProvider.notifier)
-        .set(CheckInReminder(enabled: true, weekday: _checkInDay, hour: r.hour, minute: r.minute));
+    if (widget.coach) {
+      final r = ref.read(checkInReminderProvider);
+      ref
+          .read(checkInReminderProvider.notifier)
+          .set(CheckInReminder(enabled: true, weekday: _checkInDay, hour: r.hour, minute: r.minute));
+    }
     final today = dateOnly(DateTime.now());
     final checkIns = ref.read(checkInsProvider.notifier);
     if (!ref.read(checkInsProvider).any((c) => c.date == today)) {
@@ -201,7 +240,11 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     final t = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_page == _count - 1 ? 'Your plan' : 'About you · ${_page + 1}/${_count - 1}'),
+        title: Text(
+          _page == _count - 1
+              ? (widget.coach ? 'Your plan' : 'Your targets')
+              : '${widget.coach ? 'Your coach' : 'About you'} · ${_page + 1}/${_count - 1}',
+        ),
         actions: [
           TextButton(
             key: const Key('skipQuestionnaire'),
@@ -214,23 +257,34 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           child: LinearProgressIndicator(value: (_page + 1) / _count),
         ),
       ),
-      body: _analysing
-          ? _analysisView(t)
-          : PageView(
-              controller: _pages,
-              physics: const NeverScrollableScrollPhysics(),
-              onPageChanged: (i) => setState(() => _page = i),
-              children: [
-                _goalPage(t),
-                _bodyPage(),
-                _targetsPage(),
-                _measurementsPage(),
-                _lifestylePage(),
-                _trainingPage(),
-                _nutritionPage(),
-                _resultPage(t),
-              ],
+      body: Stack(
+        children: [
+          PageView(
+            controller: _pages,
+            physics: const NeverScrollableScrollPhysics(),
+            onPageChanged: (i) => setState(() => _page = i),
+            children: [
+              for (final st in _steps)
+                switch (st) {
+                  _Step.goal => _goalPage(t),
+                  _Step.body => _bodyPage(),
+                  _Step.measurements => _measurementsPage(),
+                  _Step.activity => _activityPage(),
+                  _Step.basicsResult => _basicsResultPage(t),
+                  _Step.targets => _targetsPage(),
+                  _Step.recovery => _recoveryPage(),
+                  _Step.training => _trainingPage(),
+                  _Step.nutrition => _nutritionPage(),
+                  _Step.plan => _resultPage(t),
+                },
+            ],
+          ),
+          if (_analysing)
+            Positioned.fill(
+              child: ColoredBox(color: t.colorScheme.surface, child: _analysisView(t)),
             ),
+        ],
+      ),
       bottomNavigationBar: _analysing
           ? null
           : SafeArea(
@@ -326,7 +380,24 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   ]);
 
   Widget _bodyPage() => _section('Your body today', 'Used to calculate your energy needs.', [
-    _chips(Sex.values, _sex, (s) => s == Sex.female ? 'Female' : 'Male', (v) => _sex = v),
+    _chips(
+      Sex.values,
+      _sex,
+      (s) => switch (s) {
+        Sex.female => 'Female',
+        Sex.male => 'Male',
+        Sex.other => 'Other',
+      },
+      (v) => _sex = v,
+    ),
+    if (_sex == Sex.other) ...[
+      const SizedBox(height: 12),
+      TextField(
+        key: const Key('sexOther'),
+        controller: _sexOther,
+        decoration: const InputDecoration(labelText: 'How do you describe yourself? (optional)'),
+      ),
+    ],
     const SizedBox(height: 16),
     _num(_age, 'Age', 'years', integer: true),
     _num(_height, 'Height', 'cm'),
@@ -345,21 +416,75 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     ],
   );
 
-  Widget _lifestylePage() =>
-      _section('Daily life', 'Recovery and activity outside the gym matter as much as training.', [
-        for (final a in ActivityLevel.values) _choice(a, _activity, a.label, a.description, (v) => _activity = v),
-        const SizedBox(height: 16),
-        Text('Sleep: ${_sleep.toStringAsFixed(1)} h per night', style: Theme.of(context).textTheme.titleSmall),
-        Slider(value: _sleep, min: 4, max: 10, divisions: 12, onChanged: (v) => setState(() => _sleep = v)),
-        Text('Stress level: $_stress / 5', style: Theme.of(context).textTheme.titleSmall),
-        Slider(
-          value: _stress.toDouble(),
-          min: 1,
-          max: 5,
-          divisions: 4,
-          onChanged: (v) => setState(() => _stress = v.round()),
+  Widget _activityPage() => _section('Daily activity', 'Outside of workouts – used for your calorie target.', [
+    for (final a in ActivityLevel.values) _choice(a, _activity, a.label, a.description, (v) => _activity = v),
+  ]);
+
+  Widget _recoveryPage() => _section('Recovery', 'Sleep and stress change how your coach plans training and food.', [
+    Text('Sleep: ${_sleep.toStringAsFixed(1)} h per night', style: Theme.of(context).textTheme.titleSmall),
+    Slider(value: _sleep, min: 4, max: 10, divisions: 12, onChanged: (v) => setState(() => _sleep = v)),
+    Text('Stress level: $_stress / 5', style: Theme.of(context).textTheme.titleSmall),
+    Slider(
+      value: _stress.toDouble(),
+      min: 1,
+      max: 5,
+      divisions: 4,
+      onChanged: (v) => setState(() => _stress = v.round()),
+    ),
+  ]);
+
+  Widget _basicsResultPage(ThemeData t) {
+    final p = _profile;
+    if (p == null) return const SizedBox();
+    final plan = generatePlan(p);
+    final g = plan.goals;
+    Widget macro(String label, String value, Color c) => Expanded(
+      child: Column(
+        children: [
+          Text(value, style: t.textTheme.headlineSmall?.copyWith(color: c)),
+          Text(label, style: t.textTheme.labelMedium),
+        ],
+      ),
+    );
+    return _section('Your daily targets', '${p.goal.label} · maintenance ≈ ${p.tdee.round()} kcal', [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Text('${g.kcal.round()}', style: t.textTheme.headlineLarge?.copyWith(color: AppColors.pink)),
+              const Text('kcal per day'),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  macro('protein', '${g.protein.round()} g', AppColors.protein),
+                  macro('carbs', '${g.carbs.round()} g', AppColors.carbs),
+                  macro('fat', '${g.fat.round()} g', AppColors.fat),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text('${plan.steps} steps · ${(plan.waterMl / 1000).toStringAsFixed(1)} L water a day'),
+            ],
+          ),
         ),
-      ]);
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'You can now log food, train, do weekly check-ins and export progress reports. '
+        'Change these targets any time in Settings.',
+      ),
+      const SizedBox(height: 12),
+      Card(
+        child: ListTile(
+          leading: Icon(Icons.auto_awesome, color: t.colorScheme.primary),
+          title: const Text('Want a plan built around you?'),
+          subtitle: const Text(
+            'The AI coach asks about your focus areas, training and lifestyle, then reviews every check-in and adjusts your plan.',
+          ),
+        ),
+      ),
+    ]);
+  }
 
   Widget _trainingPage() => _section('Training', 'So your programme fits your level and schedule.', [
     for (final e in Experience.values) _choice(e, _experience, e.label, e.description, (v) => _experience = v),
@@ -395,7 +520,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final a in targetAreaOptions)
+            for (final a in [...targetAreaOptions, 'Other'])
               FilterChip(
                 label: Text(a),
                 selected: _targets.contains(a),
@@ -403,6 +528,14 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
               ),
           ],
         ),
+        if (_targets.contains('Other')) ...[
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('targetOther'),
+            controller: _targetOther,
+            decoration: const InputDecoration(labelText: 'What else do you want to work on?'),
+          ),
+        ],
       ]);
 
   Widget _analysisView(ThemeData t) => Center(
@@ -445,7 +578,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
                       color: i < _analysisStep ? t.colorScheme.secondary : null,
                     ),
                     const SizedBox(width: 8),
-                    Text(_analysisSteps[i]),
+                    Flexible(child: Text(_analysisSteps[i])),
                   ],
                 ),
               ),

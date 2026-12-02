@@ -7,6 +7,7 @@ import '../../models/food.dart';
 import '../../services/label_scanner.dart';
 import '../../services/open_food_facts.dart';
 import 'barcode_scan_screen.dart';
+import 'meal_scan_screen.dart';
 import 'portion_dialog.dart';
 import 'product_form_screen.dart';
 
@@ -61,6 +62,20 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: [
+                if (widget.logToMealId != null)
+                  ActionChip(
+                    key: const Key('scanMeal'),
+                    avatar: const Icon(Icons.auto_awesome),
+                    label: const Text('Scan my plate (AI)'),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final logged = await Navigator.of(context).push<bool>(
+                              MaterialPageRoute(builder: (_) => MealScanScreen(mealId: widget.logToMealId!)),
+                            );
+                            if (logged == true && context.mounted) Navigator.of(context).pop();
+                          },
+                  ),
                 ActionChip(
                   avatar: const Icon(Icons.qr_code_scanner),
                   label: const Text('Scan barcode'),

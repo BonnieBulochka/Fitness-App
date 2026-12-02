@@ -21,14 +21,14 @@ final Map<String, Move> _moves = {
     keys: [Pose(torso: 3, nUpper: 20, nFore: 165), Pose(torso: 28, nThigh: 85, nShin: -32, nUpper: 45, nFore: 190)],
   ),
   'ex_lunge': const Move(
-    kit: Kit.dumbbellNear,
+    kit: Kit.dumbbells,
     keys: [
       Pose(torso: 2, nThigh: 28, nShin: 16, fThigh: -28, fShin: -34),
       Pose(torso: 4, nThigh: 85, nShin: -5, fThigh: -5, fShin: -80),
     ],
   ),
   'ex_bulgarian': const Move(
-    kit: Kit.dumbbellNear,
+    kit: Kit.dumbbells,
     props: [Prop(Rect.fromLTRB(-1.02, 0.42, -0.72, 0))],
     keys: [
       Pose(torso: 12, nThigh: 29, nShin: 16, fThigh: -13, fShin: -101),
@@ -36,7 +36,7 @@ final Map<String, Move> _moves = {
     ],
   ),
   'ex_step_up': const Move(
-    kit: Kit.dumbbellNear,
+    kit: Kit.dumbbells,
     anchor: Joint.nearAnkle,
     anchorAt: Offset(0.2, 0.4),
     props: [Prop(Rect.fromLTRB(0.05, 0.4, 0.5, 0))],
@@ -109,7 +109,7 @@ final Map<String, Move> _moves = {
     ],
   ),
   'ex_ohp': const Move(
-    kit: Kit.dumbbellNear,
+    kit: Kit.dumbbells,
     keys: [Pose(torso: -2, nUpper: 15, nFore: 175), Pose(torso: -3, nUpper: 178, nFore: 180)],
   ),
   'ex_lateral_raise': const Move(
@@ -167,7 +167,7 @@ final Map<String, Move> _moves = {
     pulley: Offset(0.95, 1.55),
     keys: [Pose(torso: -3, nUpper: 92, nFore: 92), Pose(torso: -3, nUpper: 100, nFore: 205)],
   ),
-  'ex_curl': const Move(kit: Kit.dumbbellNear, keys: [Pose(nUpper: 0, nFore: 0), Pose(nUpper: 6, nFore: 150)]),
+  'ex_curl': const Move(kit: Kit.dumbbells, keys: [Pose(nUpper: 0, nFore: 0), Pose(nUpper: 6, nFore: 150)]),
   // ---- shoulders & posture
   'ex_band_pull_apart': const Move(
     view: DummyView.front,
