@@ -44,7 +44,7 @@ void _curls(Canvas c, Offset center, double rx, double ry, Color color, int n, d
   }
 }
 
-void paintBonnie(Canvas c, double s, {bool background = true}) {
+void paintBonnie(Canvas c, double s, {bool background = true, bool bow = false}) {
   if (background) {
     c.drawRect(
       Rect.fromLTWH(0, 0, s, s),
@@ -107,4 +107,38 @@ void paintBonnie(Canvas c, double s, {bool background = true}) {
     Rect.fromCenter(center: o(512, 752), width: 44 * k, height: 40 * k),
     Paint()..color = const Color(0xFFFF7AA8),
   );
+  if (bow) paintBow(c, Offset(512 * k, 270 * k), 150 * k);
+}
+
+/// Bonnie's pink bow, centred on [center], [w] wide.
+void paintBow(Canvas c, Offset center, double w) {
+  const pink = Color(0xFFF49AC1), pinkDark = Color(0xFFE0789F);
+  final p = Paint()..color = pink;
+  for (final side in [-1.0, 1.0]) {
+    final loop = Path()
+      ..moveTo(center.dx, center.dy)
+      ..quadraticBezierTo(
+        center.dx + side * w * 0.35,
+        center.dy - w * 0.42,
+        center.dx + side * w * 0.5,
+        center.dy - w * 0.12,
+      )
+      ..quadraticBezierTo(
+        center.dx + side * w * 0.56,
+        center.dy + w * 0.12,
+        center.dx + side * w * 0.48,
+        center.dy + w * 0.3,
+      )
+      ..quadraticBezierTo(center.dx + side * w * 0.3, center.dy + w * 0.36, center.dx, center.dy)
+      ..close();
+    c.drawPath(loop, p);
+    c.drawPath(
+      loop,
+      Paint()
+        ..color = pinkDark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.03,
+    );
+  }
+  c.drawOval(Rect.fromCenter(center: center, width: w * 0.2, height: w * 0.24), Paint()..color = pinkDark);
 }

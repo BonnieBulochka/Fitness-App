@@ -14,14 +14,35 @@ class ParsedLabel {
 
   bool get isEmpty => [kcal, protein, fat, carbs, sugar, fiber].every((v) => v == null);
 
-  Macros toMacros() => Macros(
-    kcal: kcal ?? 0,
-    protein: protein ?? 0,
-    fat: fat ?? 0,
-    carbs: carbs ?? 0,
-    sugar: sugar,
-    fiber: fiber,
-  );
+  /// All four values the product form requires were found.
+  bool get complete => kcal != null && protein != null && fat != null && carbs != null;
+
+  /// Calories roughly match 4/4/9 kcal per gram of protein/carbs/fat, so the
+  /// reading is very likely right (fibre and alcohol explain small gaps).
+  bool get plausible {
+    if (!complete) return false;
+    final fromMacros = protein! * 4 + carbs! * 4 + fat! * 9;
+    return (kcal! - fromMacros).abs() <= 25 + kcal! * 0.15;
+  }
+
+  int get found => [kcal, protein, fat, carbs].where((v) => v != null).length;
+
+  /// Keeps values seen earlier when this reading missed them.
+  ParsedLabel merge(ParsedLabel? earlier) => earlier == null
+      ? this
+      : ParsedLabel(
+          kcal: kcal ?? earlier.kcal,
+          protein: protein ?? earlier.protein,
+          fat: fat ?? earlier.fat,
+          carbs: carbs ?? earlier.carbs,
+          sugar: sugar ?? earlier.sugar,
+          fiber: fiber ?? earlier.fiber,
+        );
+
+  bool sameAs(ParsedLabel o) => kcal == o.kcal && protein == o.protein && fat == o.fat && carbs == o.carbs;
+
+  Macros toMacros() =>
+      Macros(kcal: kcal ?? 0, protein: protein ?? 0, fat: fat ?? 0, carbs: carbs ?? 0, sugar: sugar, fiber: fiber);
 }
 
 /// Parses OCR text of a nutrition facts table (EU "per 100 g" and US style,

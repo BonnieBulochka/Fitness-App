@@ -18,26 +18,47 @@ class RoutineEditorScreen extends ConsumerStatefulWidget {
 class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   late final TextEditingController _name;
   late List<RoutineExercise> _items;
+  // Stable keys so cards keep their identity while being moved.
+  late List<int> _keys;
+  int _nextKey = 0;
 
   @override
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.routine?.name ?? 'My routine');
     _items = [...?widget.routine?.exercises];
+    _keys = [for (var i = 0; i < _items.length; i++) _nextKey++];
   }
 
-  Future<void> _addExercise() async {
+  /// Adds an exercise at [index] (default: at the end).
+  Future<void> _addExercise([int? index]) async {
     final ex = await Navigator.of(context)
         .push<Exercise>(MaterialPageRoute(builder: (_) => const ExerciseLibraryScreen(pickMode: true)));
     if (ex == null) return;
-    setState(
-      () => _items.add(
+    final at = index ?? _items.length;
+    setState(() {
+      _items.insert(
+        at,
         ex.timed
             ? RoutineExercise(exerciseId: ex.id, sets: 3, reps: null, durationSeconds: 45)
             : RoutineExercise(exerciseId: ex.id),
-      ),
-    );
+      );
+      _keys.insert(at, _nextKey++);
+    });
   }
+
+  void _move(int from, int to) {
+    if (to < 0 || to >= _items.length) return;
+    setState(() {
+      _items.insert(to, _items.removeAt(from));
+      _keys.insert(to, _keys.removeAt(from));
+    });
+  }
+
+  void _removeAt(int i) => setState(() {
+    _items.removeAt(i);
+    _keys.removeAt(i);
+  });
 
   void _save() {
     ref
@@ -84,16 +105,25 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
               decoration: const InputDecoration(labelText: 'Routine name'),
             ),
           ),
+          if (_items.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text(
+                'Drag ⠿ to reorder. Use ⋮ to insert an exercise above or below.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           Expanded(
             child: ReorderableListView.builder(
               padding: const EdgeInsets.only(bottom: 96),
               itemCount: _items.length,
-              onReorderItem: (from, to) => setState(() => _items.insert(to, _items.removeAt(from))),
+              buildDefaultDragHandles: false,
+              onReorderItem: _move,
               itemBuilder: (_, i) {
                 final item = _items[i];
                 final ex = exerciseById(item.exerciseId);
                 return Card(
-                  key: ValueKey('$i-${item.exerciseId}'),
+                  key: ValueKey(_keys[i]),
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
@@ -102,11 +132,34 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                       children: [
                         Row(
                           children: [
-                            Expanded(child: Text(ex.name, style: Theme.of(context).textTheme.titleMedium)),
+                            ReorderableDragStartListener(
+                              index: i,
+                              child: const Padding(
+                                padding: EdgeInsets.only(right: 8),
+                                child: Icon(Icons.drag_indicator),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text('${i + 1}. ${ex.name}', style: Theme.of(context).textTheme.titleMedium),
+                            ),
                             TechniqueButton(exercise: ex, compact: true),
-                            IconButton(
-                              icon: const Icon(Icons.close),
-                              onPressed: () => setState(() => _items.removeAt(i)),
+                            PopupMenuButton<String>(
+                              key: Key('exMenu_$i'),
+                              tooltip: 'Exercise options',
+                              onSelected: (a) => switch (a) {
+                                'above' => _addExercise(i),
+                                'below' => _addExercise(i + 1),
+                                'up' => _move(i, i - 1),
+                                'down' => _move(i, i + 1),
+                                _ => _removeAt(i),
+                              },
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(value: 'above', child: Text('Insert exercise above')),
+                                const PopupMenuItem(value: 'below', child: Text('Insert exercise below')),
+                                if (i > 0) const PopupMenuItem(value: 'up', child: Text('Move up')),
+                                if (i < _items.length - 1) const PopupMenuItem(value: 'down', child: Text('Move down')),
+                                const PopupMenuItem(value: 'remove', child: Text('Remove')),
+                              ],
                             ),
                           ],
                         ),

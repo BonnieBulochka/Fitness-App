@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../data/providers.dart';
 import '../../models/food.dart';
-import '../../services/label_scanner.dart';
+import '../../services/label_parser.dart';
 import '../../services/open_food_facts.dart';
 import 'barcode_scan_screen.dart';
+import 'label_scan_screen.dart';
 import 'meal_scan_screen.dart';
 import 'portion_dialog.dart';
 import 'product_form_screen.dart';
@@ -185,21 +185,17 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
   }
 
   Future<void> _scanLabel({String? barcode}) async {
-    final photo = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 2000);
-    if (photo == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final parsed = await LabelScanner().scanImage(photo.path);
-      if (!mounted) return;
-      await _openForm(
-        FoodItem(id: newId('food'), name: '', barcode: barcode, source: FoodSource.scanned, per100g: parsed.toMacros()),
-        note: parsed.isEmpty
-            ? 'Could not read the label. Please enter the values per 100 g.'
-            : 'Values read from the label. Please check and correct them before saving.',
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final parsed = await Navigator.of(context)
+        .push<ParsedLabel>(MaterialPageRoute(builder: (_) => const LabelScanScreen()));
+    if (parsed == null || !mounted) return;
+    await _openForm(
+      FoodItem(id: newId('food'), name: '', barcode: barcode, source: FoodSource.scanned, per100g: parsed.toMacros()),
+      note: parsed.isEmpty
+          ? 'Could not read the label. Please enter the values per 100 g.'
+          : parsed.plausible
+          ? 'Values read from the label (per 100 g). Check them and correct anything that looks wrong.'
+          : 'Some values could not be read or do not add up. Please check and complete them.',
+    );
   }
 }
 

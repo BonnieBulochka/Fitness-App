@@ -284,8 +284,9 @@ class Camera {
 }
 
 class DummyColors {
-  final Color body, bodyFar, outline, joint, kit, kitDark, floor, prop;
+  final Color body, bodyFar, outline, joint, kit, kitDark, floor, prop, outfit;
   const DummyColors({
+    required this.outfit,
     required this.body,
     required this.bodyFar,
     required this.outline,
@@ -300,6 +301,7 @@ class DummyColors {
     final dark = t.brightness == Brightness.dark;
     if (bonnie) {
       return DummyColors(
+        outfit: const Color(0xFFF6B3CF),
         body: const Color(0xFFF2D9B6),
         bodyFar: const Color(0xFFD3A47A),
         outline: const Color(0xFFB98557),
@@ -311,6 +313,7 @@ class DummyColors {
       );
     }
     return DummyColors(
+      outfit: dark ? const Color(0xFFD9DEEA) : const Color(0xFF9AA3B8),
       body: dark ? const Color(0xFFD9DEEA) : const Color(0xFF9AA3B8),
       bodyFar: dark ? const Color(0xFF8C95AA) : const Color(0xFFC9CED9),
       outline: dark ? const Color(0xFF9EA7BC) : const Color(0xFF6D768C),
@@ -450,6 +453,8 @@ class DummyPainter extends CustomPainter {
       final hand = wr + (wr - el).unit * 0.05;
       capsule(wr, hand, 0.034 * fluff, 0.036 * fluff, c, bias: 0.001);
       capsule(hp, kn, 0.08 * fluff, 0.056 * fluff, c);
+      // Bonnie's pink gym shorts.
+      if (bonnie) capsule(hp, hp + (kn - hp) * 0.42, 0.088 * fluff, 0.078 * fluff, colors.outfit, bias: 0.002);
       capsule(kn, an, 0.056 * fluff, 0.038 * fluff, c);
       capsule(an, toe, 0.036 * fluff, 0.03 * fluff, c, bias: 0.001);
       // Mannequin ball joints.
@@ -465,7 +470,7 @@ class DummyPainter extends CustomPainter {
     parts.add(
       _Part(depth(s.spineMid), () {
         final hull = _hull(torsoPts);
-        canvas.drawPath(hull, fill..color = colors.body);
+        canvas.drawPath(hull, fill..color = colors.outfit);
         canvas.drawPath(
           hull,
           Paint()
@@ -529,11 +534,12 @@ class DummyPainter extends CustomPainter {
               fill..color = colors.body,
             );
           }
+          paintBow(canvas, h - Offset(0, r * 0.95), r * 1.1);
         } else if (bonnie) {
           final size = Body.headR * 2.9 * unit / 0.6;
           canvas.save();
           canvas.translate(h.dx - size * 0.5, h.dy - size * 0.53);
-          paintBonnie(canvas, size, background: false);
+          paintBonnie(canvas, size, background: false, bow: true);
           canvas.restore();
         } else {
           canvas.drawOval(
@@ -717,20 +723,9 @@ class DummyPainter extends CustomPainter {
       old.t != t || old.move != move || old.colors != colors || old.yaw != yaw || old.bonnie != bonnie;
 }
 
-/// Camera presets shown under the player.
-enum CameraView {
-  side('Side', 0),
-  threeQuarter('¾', 35),
-  front('Front', 90),
-  back('Back', 270),
-  orbit('360°', null);
-
-  const CameraView(this.label, this.yaw);
-  final String label;
-  final double? yaw;
-}
-
-/// Loops a [Move] and lets the user change the camera angle.
+/// Loops a [Move] in one continuous 360° view: the camera slowly orbits
+/// the demonstrator so every angle is covered in a single clip. Drag to turn
+/// by hand, tap to pause.
 class DummyPlayer extends StatefulWidget {
   const DummyPlayer({super.key, required this.move, this.playing = true, this.bonnie = false, this.controls = true});
 
@@ -739,20 +734,36 @@ class DummyPlayer extends StatefulWidget {
   final bool bonnie;
   final bool controls;
 
+  /// One full turn around the demonstrator.
+  static const orbit = Duration(seconds: 16);
+
   @override
   State<DummyPlayer> createState() => _DummyPlayerState();
 }
 
 class _DummyPlayerState extends State<DummyPlayer> with TickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: widget.move.duration);
-  late final AnimationController _orbit = AnimationController(vsync: this, duration: const Duration(seconds: 12));
+  late final AnimationController _orbit = AnimationController(vsync: this, duration: DummyPlayer.orbit);
   late Rect _bounds = DummyPainter.boundsOf(widget.move);
-  CameraView? _view;
+  double _dragYaw = 0;
+  bool _paused = false;
+
+  bool get _running => widget.playing && !_paused;
 
   @override
   void initState() {
     super.initState();
-    if (widget.playing) _c.repeat();
+    _sync();
+  }
+
+  void _sync() {
+    if (_running) {
+      if (!_c.isAnimating) _c.repeat();
+      if (widget.controls && !_orbit.isAnimating) _orbit.repeat();
+    } else {
+      _c.stop();
+      _orbit.stop();
+    }
   }
 
   @override
@@ -762,7 +773,7 @@ class _DummyPlayerState extends State<DummyPlayer> with TickerProviderStateMixin
       _bounds = DummyPainter.boundsOf(widget.move);
       _c.duration = widget.move.duration;
     }
-    widget.playing ? (_c.isAnimating ? null : _c.repeat()) : _c.stop();
+    _sync();
   }
 
   @override
@@ -772,21 +783,13 @@ class _DummyPlayerState extends State<DummyPlayer> with TickerProviderStateMixin
     super.dispose();
   }
 
-  double get _yaw {
-    final v = _view;
-    if (v == null) return widget.move.defaultYaw;
-    if (v == CameraView.orbit) return widget.move.defaultYaw + _orbit.value * 360;
-    return v.yaw!;
-  }
-
-  void _select(CameraView v) {
-    setState(() => _view = v);
-    v == CameraView.orbit ? _orbit.repeat() : _orbit.stop();
-  }
+  // Starts from the angle that shows the movement best, then goes round.
+  double get _yaw => widget.move.defaultYaw + _dragYaw + (widget.controls ? _orbit.value * 360 : 0);
 
   @override
   Widget build(BuildContext context) {
-    final colors = DummyColors.of(Theme.of(context), bonnie: widget.bonnie);
+    final t = Theme.of(context);
+    final colors = DummyColors.of(t, bonnie: widget.bonnie);
     final player = AnimatedBuilder(
       animation: Listenable.merge([_c, _orbit]),
       builder: (_, _) => CustomPaint(
@@ -795,26 +798,47 @@ class _DummyPlayerState extends State<DummyPlayer> with TickerProviderStateMixin
       ),
     );
     if (!widget.controls) return player;
-    return Column(
-      children: [
-        Expanded(child: player),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          alignment: WrapAlignment.center,
-          children: [
-            for (final v in CameraView.values)
-              ChoiceChip(
-                key: Key('cam_${v.name}'),
-                visualDensity: VisualDensity.compact,
-                label: Text(v.label),
-                selected:
-                    (_view ?? (widget.move.view == DummyView.front ? CameraView.front : CameraView.threeQuarter)) == v,
-                onSelected: (_) => _select(v),
+    return GestureDetector(
+      key: const Key('player360'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() {
+        _paused = !_paused;
+        _sync();
+      }),
+      onHorizontalDragUpdate: (d) => setState(() => _dragYaw -= d.delta.dx * 0.6),
+      child: Stack(
+        children: [
+          Positioned.fill(child: player),
+          Positioned(
+            left: 4,
+            top: 4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: t.colorScheme.primary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(20),
               ),
-          ],
-        ),
-      ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.threesixty, size: 14, color: t.colorScheme.primary),
+                  const SizedBox(width: 4),
+                  Text('360°', style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.primary)),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            right: 4,
+            bottom: 2,
+            child: Text(
+              _paused ? 'Paused · tap to play' : 'Drag to turn · tap to pause',
+              style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
+            ),
+          ),
+          if (_paused) Center(child: Icon(Icons.play_circle_fill, size: 56, color: t.colorScheme.primary)),
+        ],
+      ),
     );
   }
 }

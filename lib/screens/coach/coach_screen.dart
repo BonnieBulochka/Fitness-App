@@ -142,7 +142,7 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
               FilledButton(
                 onPressed: () {
                   final c = ref.read(accountProvider).consent!;
-                  ref.read(accountProvider.notifier).updateConsent(c.copyWith(aiProcessing: true));
+                  ref.read(accountProvider.notifier).updateConsent(c.copyWith(aiProcessing: true), source: 'AI coach');
                 },
                 child: const Text('I consent'),
               ),

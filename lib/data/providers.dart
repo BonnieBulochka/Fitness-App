@@ -68,12 +68,47 @@ class AccountNotifier extends Notifier<Account> {
   }
 
   /// PoC: local-only "registration". Production: Supabase Auth (email, Apple,
-  /// Google), and the consent record is written to a `consents` table.
-  void register({required String email, required String name, required ConsentRecord consent}) =>
-      _set(Account(email: email, displayName: name, consent: consent, premium: state.premium));
+  /// Google), and every consent change is appended to a `consent_events` table.
+  void register({
+    required String email,
+    required String name,
+    required ConsentRecord consent,
+    String source = 'registration',
+  }) {
+    _logConsent(state.consent, consent, source, email);
+    _set(Account(email: email, displayName: name, consent: consent, premium: state.premium));
+  }
 
-  void updateConsent(ConsentRecord consent) =>
-      _set(Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium));
+  void updateConsent(ConsentRecord consent, {String source = 'settings'}) {
+    _logConsent(state.consent, consent, source, state.email);
+    _set(Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium));
+  }
+
+  /// Appends one log line per purpose whose answer (or document version)
+  /// changed. Terms and privacy are logged on every (re)acceptance.
+  void _logConsent(ConsentRecord? before, ConsentRecord after, String source, String? subject) {
+    final log = ref.read(consentLogProvider.notifier);
+    final at = DateTime.now().toUtc();
+    for (final p in ConsentPurpose.values) {
+      final version = p == ConsentPurpose.terms ? after.termsVersion : after.privacyVersion;
+      final docChanged =
+          before == null || before.termsVersion != after.termsVersion || before.privacyVersion != after.privacyVersion;
+      final changed = before == null || before.granted(p) != after.granted(p);
+      final isDoc = p == ConsentPurpose.terms || p == ConsentPurpose.privacy;
+      if (isDoc ? !(docChanged || source == 'registration') : !(changed || docChanged)) continue;
+      log.append(
+        ConsentLogEntry(
+          id: newId('consent'),
+          at: at,
+          purpose: p,
+          granted: after.granted(p),
+          version: version,
+          source: source,
+          subject: subject,
+        ),
+      );
+    }
+  }
 
   /// PoC stand-in for RevenueCat purchase / restore.
   void setPremium(bool value) =>
@@ -81,7 +116,31 @@ class AccountNotifier extends Notifier<Account> {
 
   /// GDPR erasure + Apple's in-app account deletion requirement.
   Future<void> deleteAccountAndData() async {
+    // The consent log is kept as proof of what was agreed (GDPR Art. 7(1),
+    // 17(3)(e)), ending with the withdrawal of every consent.
+    final c = state.consent;
+    if (c != null) {
+      final at = DateTime.now().toUtc();
+      for (final p in ConsentPurpose.values) {
+        if (!c.granted(p)) continue;
+        ref
+            .read(consentLogProvider.notifier)
+            .append(
+              ConsentLogEntry(
+                id: newId('consent'),
+                at: at,
+                purpose: p,
+                granted: false,
+                version: p == ConsentPurpose.terms ? c.termsVersion : c.privacyVersion,
+                source: 'account deletion',
+                subject: state.email,
+              ),
+            );
+      }
+    }
+    final log = ref.read(consentLogProvider).map((e) => e.toJson()).toList();
     await ref.read(localStoreProvider).clearAll();
+    await ref.read(localStoreProvider).writeList(ConsentLogNotifier.key, log);
     ref.invalidateSelf();
     ref.invalidate(foodLibraryProvider);
     ref.invalidate(mealSlotsProvider);
@@ -105,6 +164,21 @@ class AccountNotifier extends Notifier<Account> {
 }
 
 final accountProvider = NotifierProvider<AccountNotifier, Account>(AccountNotifier.new);
+
+/// Append-only consent log. Never edited or removed, not even on deletion.
+class ConsentLogNotifier extends Notifier<List<ConsentLogEntry>> {
+  static const key = 'consent_log';
+
+  @override
+  List<ConsentLogEntry> build() => ref.read(localStoreProvider).readList(key).map(ConsentLogEntry.fromJson).toList();
+
+  void append(ConsentLogEntry e) {
+    state = [...state, e];
+    ref.read(localStoreProvider).writeList(key, state.map((e) => e.toJson()).toList());
+  }
+}
+
+final consentLogProvider = NotifierProvider<ConsentLogNotifier, List<ConsentLogEntry>>(ConsentLogNotifier.new);
 
 // ---------------------------------------------------------------- food
 
@@ -192,6 +266,38 @@ class DiaryNotifier extends PersistedList<DiaryEntry> {
         grams: food.gramsFor(qty, u) ?? 0,
         macros: macros,
         quantity: u == FoodUnit.g ? '' : u.format(qty),
+        amount: qty,
+        unit: u,
+      ),
+    );
+    return true;
+  }
+
+  /// Changes the portion of a logged entry in place. Uses the food's current
+  /// nutrition when it still exists, otherwise scales the logged macros.
+  bool updatePortion(DiaryEntry e, double amount, FoodUnit unit, {FoodItem? food}) {
+    Macros? macros;
+    double? grams;
+    if (food != null) {
+      macros = food.macrosFor(amount, unit);
+      grams = food.gramsFor(amount, unit);
+    } else if (unit == FoodUnit.g && e.grams > 0) {
+      macros = e.macros.scale(amount / e.grams);
+      grams = amount;
+    }
+    if (macros == null) return false;
+    upsert(
+      DiaryEntry(
+        id: e.id,
+        date: e.date,
+        mealId: e.mealId,
+        foodId: e.foodId,
+        foodName: e.foodName,
+        grams: grams ?? 0,
+        macros: macros,
+        quantity: unit == FoodUnit.g ? '' : unit.format(amount),
+        amount: amount,
+        unit: unit,
       ),
     );
     return true;
@@ -211,6 +317,23 @@ class DiaryNotifier extends PersistedList<DiaryEntry> {
 }
 
 final diaryProvider = NotifierProvider<DiaryNotifier, List<DiaryEntry>>(DiaryNotifier.new);
+
+/// A meal copied with "Copy", waiting to be pasted into any meal on any day.
+class CopiedMeal {
+  const CopiedMeal({required this.mealName, required this.from, required this.entries});
+  final String mealName;
+  final DateTime from;
+  final List<DiaryEntry> entries;
+}
+
+class MealClipboardNotifier extends Notifier<CopiedMeal?> {
+  @override
+  CopiedMeal? build() => null;
+  void copy(CopiedMeal m) => state = m;
+  void clear() => state = null;
+}
+
+final mealClipboardProvider = NotifierProvider<MealClipboardNotifier, CopiedMeal?>(MealClipboardNotifier.new);
 
 class SelectedDayNotifier extends Notifier<DateTime> {
   @override

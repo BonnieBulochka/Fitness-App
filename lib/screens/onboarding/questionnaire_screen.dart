@@ -257,63 +257,73 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           child: LinearProgressIndicator(value: (_page + 1) / _count),
         ),
       ),
-      body: Stack(
+      // The action bar sits in the body so it rides above the keyboard
+      // (number pads on iOS have no return key).
+      body: Column(
         children: [
-          PageView(
-            controller: _pages,
-            physics: const NeverScrollableScrollPhysics(),
-            onPageChanged: (i) => setState(() => _page = i),
-            children: [
-              for (final st in _steps)
-                switch (st) {
-                  _Step.goal => _goalPage(t),
-                  _Step.body => _bodyPage(),
-                  _Step.measurements => _measurementsPage(),
-                  _Step.activity => _activityPage(),
-                  _Step.basicsResult => _basicsResultPage(t),
-                  _Step.targets => _targetsPage(),
-                  _Step.recovery => _recoveryPage(),
-                  _Step.training => _trainingPage(),
-                  _Step.nutrition => _nutritionPage(),
-                  _Step.plan => _resultPage(t),
-                },
-            ],
-          ),
-          if (_analysing)
-            Positioned.fill(
-              child: ColoredBox(color: t.colorScheme.surface, child: _analysisView(t)),
-            ),
-        ],
-      ),
-      bottomNavigationBar: _analysing
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Row(
+          Expanded(
+            child: Stack(
+              children: [
+                PageView(
+                  controller: _pages,
+                  physics: const NeverScrollableScrollPhysics(),
+                  onPageChanged: (i) => setState(() => _page = i),
                   children: [
-                    if (_page > 0 && _page < _count - 1)
-                      TextButton(
-                        onPressed: () => _pages.previousPage(
-                          duration: const Duration(milliseconds: 280),
-                          curve: Curves.easeOutCubic,
-                        ),
-                        child: const Text('Back'),
-                      ),
-                    const Spacer(),
-                    FilledButton(
-                      key: const Key('questionnaireNext'),
-                      onPressed: _next,
-                      child: Text(_page == _count - 1 ? 'Save and start 🚀' : 'Next'),
-                    ),
+                    for (final st in _steps)
+                      switch (st) {
+                        _Step.goal => _goalPage(t),
+                        _Step.body => _bodyPage(),
+                        _Step.measurements => _measurementsPage(),
+                        _Step.activity => _activityPage(),
+                        _Step.basicsResult => _basicsResultPage(t),
+                        _Step.targets => _targetsPage(),
+                        _Step.recovery => _recoveryPage(),
+                        _Step.training => _trainingPage(),
+                        _Step.nutrition => _nutritionPage(),
+                        _Step.plan => _resultPage(t),
+                      },
                   ],
                 ),
-              ),
+                if (_analysing)
+                  Positioned.fill(
+                    child: ColoredBox(color: t.colorScheme.surface, child: _analysisView(t)),
+                  ),
+              ],
             ),
+          ),
+          _analysing
+              ? const SizedBox.shrink()
+              : SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: Row(
+                      children: [
+                        if (_page > 0 && _page < _count - 1)
+                          TextButton(
+                            onPressed: () => _pages.previousPage(
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutCubic,
+                            ),
+                            child: const Text('Back'),
+                          ),
+                        const Spacer(),
+                        FilledButton(
+                          key: const Key('questionnaireNext'),
+                          onPressed: _next,
+                          child: Text(_page == _count - 1 ? 'Save and start 🚀' : 'Next'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        ],
+      ),
     );
   }
 
   Widget _section(String title, String subtitle, List<Widget> children) => ListView(
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     padding: const EdgeInsets.all(20),
     children: [
       Text(title, style: Theme.of(context).textTheme.headlineSmall),

@@ -5,14 +5,17 @@ import '../../widgets/macro_rings.dart';
 
 /// Asks how much of [food] was eaten, in any unit the food supports, and
 /// previews the kcal and macros for that amount live. Pops (amount, unit).
-Future<(double, FoodUnit)?> askPortion(BuildContext context, FoodItem food) => showDialog<(double, FoodUnit)>(
-  context: context,
-  builder: (_) => _PortionDialog(food: food),
-);
+/// With [initial], edits an already logged portion.
+Future<(double, FoodUnit)?> askPortion(BuildContext context, FoodItem food, {(double, FoodUnit)? initial}) =>
+    showDialog<(double, FoodUnit)>(
+      context: context,
+      builder: (_) => _PortionDialog(food: food, initial: initial),
+    );
 
 class _PortionDialog extends StatefulWidget {
-  const _PortionDialog({required this.food});
+  const _PortionDialog({required this.food, this.initial});
   final FoodItem food;
+  final (double, FoodUnit)? initial;
 
   @override
   State<_PortionDialog> createState() => _PortionDialogState();
@@ -25,8 +28,8 @@ class _PortionDialogState extends State<_PortionDialog> {
   @override
   void initState() {
     super.initState();
-    final (amount, unit) = widget.food.defaultPortion;
-    _unit = unit;
+    final (amount, unit) = widget.initial ?? widget.food.defaultPortion;
+    _unit = widget.food.units.contains(unit) ? unit : FoodUnit.g;
     _amount = TextEditingController(text: _fmt(amount));
   }
 
@@ -91,7 +94,7 @@ class _PortionDialogState extends State<_PortionDialog> {
         FilledButton(
           key: const Key('portionLog'),
           onPressed: macros == null ? null : () => Navigator.pop(context, (v!, _unit)),
-          child: const Text('Log'),
+          child: Text(widget.initial == null ? 'Log' : 'Save'),
         ),
       ],
     );

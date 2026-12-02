@@ -245,6 +245,10 @@ class DiaryEntry {
   /// Macros of this portion, frozen at log time.
   final Macros macros;
 
+  /// Amount and unit as entered, so the portion can be edited later.
+  final double? amount;
+  final FoodUnit? unit;
+
   const DiaryEntry({
     required this.id,
     required this.date,
@@ -254,7 +258,12 @@ class DiaryEntry {
     required this.grams,
     required this.macros,
     this.quantity = '',
+    this.amount,
+    this.unit,
   });
+
+  /// The portion as entered (older entries: grams).
+  (double, FoodUnit) get portion => (amount ?? grams, unit ?? FoodUnit.g);
 
   String get quantityLabel => quantity.isNotEmpty ? quantity : '${grams.round()} g';
 
@@ -267,11 +276,15 @@ class DiaryEntry {
     grams: grams,
     macros: macros,
     quantity: quantity,
+    amount: amount,
+    unit: unit,
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'date': date.toIso8601String(),
+    'amount': amount,
+    'unit': unit?.name,
     'mealId': mealId,
     'foodId': foodId,
     'foodName': foodName,
@@ -289,6 +302,8 @@ class DiaryEntry {
     grams: (j['grams'] as num).toDouble(),
     macros: Macros.fromJson(Map<String, dynamic>.from(j['macros'] as Map)),
     quantity: j['quantity'] as String? ?? '',
+    amount: (j['amount'] as num?)?.toDouble(),
+    unit: j['unit'] == null ? null : FoodUnit.values.byName(j['unit'] as String),
   );
 }
 

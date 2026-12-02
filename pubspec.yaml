@@ -50,6 +50,7 @@ dependencies:
   path_provider: ^2.1.6
   share_plus: ^13.3.1
   pdf: ^3.13.1
+  camera: ^0.12.2
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +76,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/bonnie.png
+    - assets/technique/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

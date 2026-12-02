@@ -2,6 +2,65 @@
 const termsVersion = '2026-11-01';
 const privacyVersion = '2026-11-01';
 
+const currentTermsVersion = termsVersion;
+const currentPrivacyVersion = privacyVersion;
+
+/// What a consent event is about.
+enum ConsentPurpose {
+  terms('Terms and Conditions', true),
+  privacy('Privacy Notice', true),
+  healthData('Processing of personal and health data', true),
+  photos('Storage and processing of progress photos', true),
+  aiProcessing('Sharing data and photos with the AI provider', false),
+  marketing('Marketing emails', false);
+
+  const ConsentPurpose(this.label, this.mandatory);
+  final String label;
+  final bool mandatory;
+}
+
+/// One append-only line of the consent log: who agreed (or withdrew) to
+/// what, which document version, when and where in the app.
+class ConsentLogEntry {
+  final String id;
+  final DateTime at;
+  final ConsentPurpose purpose;
+  final bool granted;
+  final String version;
+  final String source;
+  final String? subject;
+
+  const ConsentLogEntry({
+    required this.id,
+    required this.at,
+    required this.purpose,
+    required this.granted,
+    required this.version,
+    required this.source,
+    this.subject,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'at': at.toIso8601String(),
+    'purpose': purpose.name,
+    'granted': granted,
+    'version': version,
+    'source': source,
+    'subject': subject,
+  };
+
+  factory ConsentLogEntry.fromJson(Map<String, dynamic> j) => ConsentLogEntry(
+    id: j['id'] as String,
+    at: DateTime.parse(j['at'] as String),
+    purpose: ConsentPurpose.values.byName(j['purpose'] as String),
+    granted: j['granted'] as bool,
+    version: j['version'] as String,
+    source: j['source'] as String,
+    subject: j['subject'] as String?,
+  );
+}
+
 /// Records exactly what the user agreed to and when (GDPR Art. 7(1): the
 /// controller must be able to demonstrate consent).
 class ConsentRecord {
@@ -12,6 +71,9 @@ class ConsentRecord {
   /// Explicit consent to process health data (GDPR Art. 9(2)(a)). Required for
   /// check-ins and tracking.
   final bool healthData;
+
+  /// Explicit consent to store and process body / progress photos. Required.
+  final bool photos;
 
   /// Optional: sending photos and data to the AI provider for coaching.
   final bool aiProcessing;
@@ -24,15 +86,30 @@ class ConsentRecord {
     required this.privacyVersion,
     required this.acceptedAt,
     required this.healthData,
+    this.photos = false,
     this.aiProcessing = false,
     this.marketing = false,
   });
+
+  /// Everything that is mandatory to use the app is granted for the current
+  /// document versions.
+  bool get isCurrent =>
+      healthData && photos && termsVersion == currentTermsVersion && privacyVersion == currentPrivacyVersion;
+
+  bool granted(ConsentPurpose p) => switch (p) {
+    ConsentPurpose.terms || ConsentPurpose.privacy => true,
+    ConsentPurpose.healthData => healthData,
+    ConsentPurpose.photos => photos,
+    ConsentPurpose.aiProcessing => aiProcessing,
+    ConsentPurpose.marketing => marketing,
+  };
 
   ConsentRecord copyWith({bool? aiProcessing, bool? marketing}) => ConsentRecord(
     termsVersion: termsVersion,
     privacyVersion: privacyVersion,
     acceptedAt: acceptedAt,
     healthData: healthData,
+    photos: photos,
     aiProcessing: aiProcessing ?? this.aiProcessing,
     marketing: marketing ?? this.marketing,
   );
@@ -42,6 +119,7 @@ class ConsentRecord {
     'privacyVersion': privacyVersion,
     'acceptedAt': acceptedAt.toIso8601String(),
     'healthData': healthData,
+    'photos': photos,
     'aiProcessing': aiProcessing,
     'marketing': marketing,
   };
@@ -51,6 +129,8 @@ class ConsentRecord {
     privacyVersion: j['privacyVersion'] as String,
     acceptedAt: DateTime.parse(j['acceptedAt'] as String),
     healthData: j['healthData'] as bool,
+    // Records from before the photo consent existed must be re-collected.
+    photos: j['photos'] as bool? ?? false,
     aiProcessing: j['aiProcessing'] as bool? ?? false,
     marketing: j['marketing'] as bool? ?? false,
   );
@@ -70,12 +150,11 @@ class Account {
   bool get isRegistered => email != null;
 
   /// Check-ins and tracking need registration plus current terms accepted.
-  bool get canTrack =>
-      isRegistered &&
-      consent != null &&
-      consent!.healthData &&
-      consent!.termsVersion == termsVersion &&
-      consent!.privacyVersion == privacyVersion;
+  bool get canTrack => isRegistered && hasDataConsent;
+
+  /// Mandatory data-processing consent is in place (guests can give it too,
+  /// the first time they enter personal data).
+  bool get hasDataConsent => consent?.isCurrent ?? false;
 
   Map<String, dynamic> toJson() => {
     'email': email,

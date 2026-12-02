@@ -19,8 +19,6 @@ TERMS AND CONDITIONS (placeholder)
 7. Changes. We will tell you about material changes and ask you to accept the new version.
 
 8. Governing law. [To be completed.]
-
-Scroll to the end to accept.
 ''';
 
 const privacyText = '''

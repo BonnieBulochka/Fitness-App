@@ -22,6 +22,7 @@ ConsentRecord _consent() => ConsentRecord(
   privacyVersion: privacyVersion,
   acceptedAt: DateTime.utc(2026, 11, 1),
   healthData: true,
+  photos: true,
 );
 
 void main() {
@@ -100,7 +101,9 @@ void main() {
       expect(find.textContaining('Create a free account to use the food diary'), findsOneWidget);
     });
 
-    testWidgets('register button stays disabled until documents are scrolled and consents given', (tester) async {
+    testWidgets('register needs both documents read to the end and both required consents; consent is logged', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.5;
       addTearDown(tester.view.reset);
@@ -116,58 +119,50 @@ void main() {
       await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'alex@example.com');
       await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'secret123');
 
-      final outer = find.descendant(of: find.byType(Form), matching: find.byType(Scrollable)).first;
-      // Scroll the page itself (a drag could land on the inner Terms box).
-      Future<void> reveal(String key) async {
-        final st = tester.state<ScrollableState>(outer);
-        if (find.byKey(Key(key)).evaluate().isEmpty) {
-          st.position.jumpTo(0);
-          await tester.pump();
-        }
-        for (var i = 0; i < 40 && find.byKey(Key(key)).evaluate().isEmpty; i++) {
-          st.position.jumpTo(st.position.pixels + 300);
-          await tester.pump();
-        }
-        await tester.ensureVisible(find.byKey(Key(key)));
+      Future<void> show(String key) async {
+        await tester.scrollUntilVisible(find.byKey(Key(key)), 200, scrollable: find.byType(Scrollable).first);
         await tester.pumpAndSettle();
       }
 
       FilledButton button() => tester.widget<FilledButton>(find.byKey(const Key('registerButton')));
-      CheckboxListTile terms() => tester.widget<CheckboxListTile>(find.byKey(const Key('acceptTerms')));
 
-      expect(terms().onChanged, isNull, reason: 'terms cannot be accepted before reading');
-      await reveal('registerButton');
-      expect(button().onPressed, isNull);
-
-      for (final box in ['termsBox', 'privacyBox']) {
-        await reveal(box);
-        final inner = find.descendant(of: find.byKey(Key(box)), matching: find.byType(Scrollable));
-        final pos = tester.state<ScrollableState>(inner).position;
-        pos.jumpTo(pos.maxScrollExtent);
+      for (final doc in ['termsDoc', 'privacyDoc']) {
+        await show(doc);
+        await tester.tap(find.byKey(Key(doc)));
         await tester.pumpAndSettle();
+        // Can't accept before reaching the end; the button scrolls down.
+        expect(find.byKey(const Key('acceptDocument')), findsNothing);
+        for (var i = 0; i < 20 && find.byKey(const Key('acceptDocument')).evaluate().isEmpty; i++) {
+          await tester.tap(find.byKey(const Key('scrollDocument')));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byKey(const Key('acceptDocument')));
+        await tester.pumpAndSettle();
+        expect(find.text('Read and accepted'), findsWidgets);
       }
-      await reveal('acceptTerms');
-      expect(terms().onChanged, isNotNull);
+      await show('registerButton');
+      expect(button().onPressed, isNull, reason: 'data and photo consents still missing');
 
-      await reveal('acceptTerms');
-      await tester.tap(find.byKey(const Key('acceptTerms')));
-      await tester.pump();
-      expect(button().onPressed, isNull, reason: 'health data consent still missing');
-
-      await reveal('acceptHealth');
+      await show('acceptHealth');
       await tester.tap(find.byKey(const Key('acceptHealth')));
       await tester.pump();
+      expect(button().onPressed, isNull, reason: 'photo consent still missing');
+      await show('acceptPhotos');
+      await tester.tap(find.byKey(const Key('acceptPhotos')));
+      await tester.pump();
+      await show('registerButton');
       expect(button().onPressed, isNotNull);
 
-      await reveal('registerButton');
       await tester.tap(find.byKey(const Key('registerButton')));
       await tester.pumpAndSettle();
-      // Registration continues into the questionnaire, which can be skipped.
       expect(find.text('What\'s your goal?'), findsOneWidget);
       await tester.tap(find.byKey(const Key('skipQuestionnaire')));
       await tester.pumpAndSettle();
       expect(find.text('Food diary'), findsOneWidget);
-      expect(find.text('Breakfast'), findsOneWidget);
+
+      final log = LocalStore(p).readList('consent_log');
+      expect(log.map((e) => e['purpose']).toSet(), containsAll(['terms', 'privacy', 'healthData', 'photos']));
+      expect(log.every((e) => e['source'] == 'registration' && e['subject'] == 'alex@example.com'), isTrue);
     });
 
     testWidgets('completing a set starts the rest countdown, a heavier set is a record', (tester) async {

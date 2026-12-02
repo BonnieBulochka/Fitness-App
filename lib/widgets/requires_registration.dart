@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
+import '../screens/onboarding/consent.dart';
 import '../screens/onboarding/register_screen.dart';
 
 /// Shows [child] only for registered users who accepted the current terms
@@ -32,14 +33,15 @@ class RequiresRegistration extends ConsumerWidget {
             const SizedBox(height: 8),
             Text(
               account.isRegistered
-                  ? 'Please accept the updated Terms, Privacy Notice and health data consent.'
+                  ? 'Please accept the updated Terms, Privacy Notice and data and photo consents.'
                   : 'Your data is stored securely and you can delete it at any time.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterScreen())),
+              onPressed: () => account.isRegistered
+                  ? ensureDataConsent(context, ref, source: 'updated terms')
+                  : Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterScreen())),
               child: Text(account.isRegistered ? 'Review and accept' : 'Create account'),
             ),
           ],

@@ -2,9 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
-import '../../models/account.dart';
 import '../../services/social_auth.dart';
-import 'legal_texts.dart';
+import 'consent.dart';
 import 'questionnaire_screen.dart';
 
 /// Registration with mandatory, scroll-to-accept Terms and Privacy Notice and
@@ -34,39 +33,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     });
   }
 
-  bool _termsRead = false;
-  bool _privacyRead = false;
-  bool _acceptTerms = false;
-  bool _acceptHealth = false;
-  bool _acceptAi = false;
-  bool _acceptMarketing = false;
-
-  bool get _canSubmit => _acceptTerms && _acceptHealth;
+  late final _choices = ConsentChoices(ref.read(accountProvider).consent);
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _choices.dispose();
     super.dispose();
   }
 
   void _submit() {
-    if (!_form.currentState!.validate() || !_canSubmit) return;
+    if (!_form.currentState!.validate() || !_choices.complete) return;
     ref
         .read(accountProvider.notifier)
-        .register(
-          email: _email.text.trim(),
-          name: _name.text.trim(),
-          consent: ConsentRecord(
-            termsVersion: termsVersion,
-            privacyVersion: privacyVersion,
-            acceptedAt: DateTime.now().toUtc(),
-            healthData: _acceptHealth,
-            aiProcessing: _acceptAi,
-            marketing: _acceptMarketing,
-          ),
-        );
+        .register(email: _email.text.trim(), name: _name.text.trim(), consent: _choices.toRecord());
     // Straight into the questionnaire; the caller already sees success.
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const QuestionnaireScreen()), result: true);
   }
@@ -144,124 +126,30 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 validator: (v) => v != null && v.length >= 8 ? null : 'At least 8 characters',
               ),
             const SizedBox(height: 24),
-            Text('Terms and Conditions', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ScrollToEndBox(
-              key: const Key('termsBox'),
-              text: termsText,
-              onReachedEnd: () => setState(() => _termsRead = true),
-            ),
+            ConsentSection(choices: _choices),
             const SizedBox(height: 16),
-            Text('Privacy Notice', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ScrollToEndBox(
-              key: const Key('privacyBox'),
-              text: privacyText,
-              onReachedEnd: () => setState(() => _privacyRead = true),
-            ),
-            if (!(_termsRead && _privacyRead))
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Scroll to the end of both documents to accept.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+            ListenableBuilder(
+              listenable: _choices,
+              builder: (context, _) => FilledButton(
+                key: const Key('registerButton'),
+                onPressed: _choices.complete ? _submit : null,
+                child: const Text('Create account'),
               ),
-            CheckboxListTile(
-              key: const Key('acceptTerms'),
-              value: _acceptTerms,
-              onChanged: _termsRead && _privacyRead ? (v) => setState(() => _acceptTerms = v!) : null,
-              title: const Text('I accept the Terms and Conditions and have read the Privacy Notice (required)'),
-              controlAffinity: ListTileControlAffinity.leading,
             ),
-            CheckboxListTile(
-              key: const Key('acceptHealth'),
-              value: _acceptHealth,
-              onChanged: (v) => setState(() => _acceptHealth = v!),
-              title: const Text(
-                'I explicitly consent to the processing of my health data (measurements, photos, food and activity) to provide tracking (required)',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            CheckboxListTile(
-              value: _acceptAi,
-              onChanged: (v) => setState(() => _acceptAi = v!),
-              title: const Text('Send my data and photos to the AI provider for coaching feedback (optional)'),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            CheckboxListTile(
-              value: _acceptMarketing,
-              onChanged: (v) => setState(() => _acceptMarketing = v!),
-              title: const Text('Send me tips and offers by email (optional)'),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('registerButton'),
-              onPressed: _canSubmit ? _submit : null,
-              child: const Text('Create account'),
+            ListenableBuilder(
+              listenable: _choices,
+              builder: (context, _) => _choices.complete
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Read and accept both documents and tick the two required consents to continue.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A fixed-height scrollable text box that reports when the user has
-/// scrolled to the bottom.
-class ScrollToEndBox extends StatefulWidget {
-  const ScrollToEndBox({super.key, required this.text, required this.onReachedEnd});
-
-  final String text;
-  final VoidCallback onReachedEnd;
-
-  @override
-  State<ScrollToEndBox> createState() => _ScrollToEndBoxState();
-}
-
-class _ScrollToEndBoxState extends State<ScrollToEndBox> {
-  final _controller = ScrollController();
-  bool _reported = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller.addListener(_check);
-    // Short text that fits without scrolling counts as read.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
-  }
-
-  void _check() {
-    if (_reported || !_controller.hasClients) return;
-    final p = _controller.position;
-    if (p.pixels >= p.maxScrollExtent - 8) {
-      _reported = true;
-      widget.onReachedEnd();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 180,
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Scrollbar(
-        controller: _controller,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          controller: _controller,
-          padding: const EdgeInsets.all(12),
-          child: Text(widget.text),
         ),
       ),
     );

@@ -5,6 +5,7 @@ import 'data/providers.dart';
 import 'services/coach_controller.dart';
 import 'services/notification_service.dart';
 import 'theme.dart';
+import 'widgets/keyboard_done_bar.dart';
 import 'screens/coach/coach_screen.dart';
 import 'screens/diary/diary_screen.dart';
 import 'screens/onboarding/welcome_screen.dart';
@@ -54,6 +55,7 @@ class FitnessApp extends ConsumerWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ref.watch(themeModeProvider),
+      builder: (context, child) => KeyboardDoneBar(child: child!),
       home: onboarded ? const HomeShell() : const WelcomeScreen(),
       routes: {'/settings': (_) => const SettingsScreen()},
     );

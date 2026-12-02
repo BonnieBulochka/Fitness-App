@@ -39,9 +39,9 @@ void main() {
   testWidgets('render sheets', (tester) async {
     const out = String.fromEnvironment('OUT');
     if (out.isEmpty) return;
-    final ids = exerciseLibrary.map((e) => e.id).toList();
+    final ids = exerciseLibrary.map((e) => e.demoId).toSet().toList();
     await _sheet(tester, '${out}_1.png', ids.sublist(0, 16));
-    await _sheet(tester, '${out}_2.png', ids.sublist(16));
+    await _sheet(tester, '${out}_2.png', ids.sublist(16, ids.length));
     await _sheet(tester, '${out}_bonnie.png', [
       'ex_squat',
       'ex_hip_thrust',

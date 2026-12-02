@@ -11,6 +11,7 @@ import '../../services/health_service.dart';
 import '../onboarding/legal_texts.dart';
 import '../onboarding/questionnaire_screen.dart';
 import '../onboarding/register_screen.dart';
+import 'consent_log_screen.dart';
 import 'support_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -158,6 +159,14 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: (v) => ref.read(accountProvider.notifier).updateConsent(consent.copyWith(marketing: v)),
             ),
           ],
+          ListTile(
+            key: const Key('consentLog'),
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('Consent log'),
+            subtitle: Text('${ref.watch(consentLogProvider).length} recorded events'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConsentLogScreen())),
+          ),
           ListTile(
             key: const Key('support'),
             leading: const Icon(Icons.support_agent),

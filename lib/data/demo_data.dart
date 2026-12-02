@@ -28,6 +28,7 @@ void loadDemoAccount(WidgetRef ref) {
       privacyVersion: privacyVersion,
       acceptedAt: now.subtract(const Duration(days: 56)),
       healthData: true,
+      photos: true,
       aiProcessing: true,
     ),
   );

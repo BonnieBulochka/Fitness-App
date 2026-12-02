@@ -26,24 +26,45 @@ double bodyWeight(WidgetRef ref) {
   return withWeight.isNotEmpty ? withWeight.last.weightKg! : (ref.read(profileProvider)?.weightKg ?? 70);
 }
 
+enum CardioRange { today, week }
+
+/// Today or the last 7 days, remembered while the app runs.
+class CardioRangeNotifier extends Notifier<CardioRange> {
+  @override
+  CardioRange build() => CardioRange.today;
+  void set(CardioRange r) => state = r;
+}
+
+final cardioRangeProvider = NotifierProvider<CardioRangeNotifier, CardioRange>(CardioRangeNotifier.new);
+
 class CardioList extends ConsumerWidget {
   const CardioList({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context);
-    final sessions = ref.watch(cardioProvider);
-    final weekAgo = dateOnly(DateTime.now()).subtract(const Duration(days: 6));
-    final week = sessions.where((s) => !s.date.isBefore(weekAgo));
-    final minutes = week.fold(0, (a, s) => a + s.minutes);
-    final kcal = week.fold<double>(0, (a, s) => a + s.kcal);
-    final km = week.fold<double>(0, (a, s) => a + (s.distanceKm ?? 0));
+    final range = ref.watch(cardioRangeProvider);
+    final all = ref.watch(cardioProvider);
+    final today = dateOnly(DateTime.now());
+    final weekAgo = today.subtract(const Duration(days: 6));
+    final week = all.where((s) => !s.date.isBefore(weekAgo)).toList();
+    final todays = week.where((s) => dateOnly(s.date) == today).toList();
+    final shown = range == CardioRange.today ? todays : week;
+    final sessions = [...shown]..sort((a, b) => b.date.compareTo(a.date));
 
-    Widget stat(String v, String l, Color c) => Expanded(
+    int minutesOf(Iterable<CardioSession> l) => l.fold(0, (a, s) => a + s.minutes);
+    double kcalOf(Iterable<CardioSession> l) => l.fold<double>(0, (a, s) => a + s.kcal);
+    double kmOf(Iterable<CardioSession> l) => l.fold<double>(0, (a, s) => a + (s.distanceKm ?? 0));
+    final minutes = minutesOf(shown), kcal = kcalOf(shown), km = kmOf(shown);
+    // Daily average over the last 7 days (rest days count as zero).
+    final avgMin = minutesOf(week) / 7, avgKcal = kcalOf(week) / 7, avgKm = kmOf(week) / 7;
+
+    Widget stat(String v, String l, Color c, {String? avg}) => Expanded(
       child: Column(
         children: [
           Text(v, style: t.textTheme.headlineSmall?.copyWith(color: c)),
           Text(l, style: t.textTheme.labelMedium),
+          if (avg != null) Text(avg, style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
         ],
       ),
     );
@@ -56,14 +77,30 @@ class CardioList extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                Text('Last 7 days', style: t.textTheme.titleSmall),
+                SegmentedButton<CardioRange>(
+                  key: const Key('cardioRange'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: CardioRange.today, label: Text('Today')),
+                    ButtonSegment(value: CardioRange.week, label: Text('Last 7 days')),
+                  ],
+                  selected: {range},
+                  onSelectionChanged: (s) => ref.read(cardioRangeProvider.notifier).set(s.first),
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    stat('$minutes', 'minutes', AppColors.blue),
-                    stat('${kcal.round()}', 'kcal', AppColors.pink),
-                    stat(km.toStringAsFixed(1), 'km', AppColors.lime),
+                    stat('$minutes', 'minutes', AppColors.blue, avg: 'avg ${avgMin.round()}/day'),
+                    stat('${kcal.round()}', 'kcal', AppColors.pink, avg: 'avg ${avgKcal.round()}/day'),
+                    stat(km.toStringAsFixed(1), 'km', AppColors.lime, avg: 'avg ${avgKm.toStringAsFixed(1)}/day'),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${shown.length} session${shown.length == 1 ? '' : 's'}'
+                  '${range == CardioRange.today ? ' today' : ' in 7 days'} · averages are per day over the last 7 days',
+                  textAlign: TextAlign.center,
+                  style: t.textTheme.bodySmall,
                 ),
               ],
             ),
@@ -79,10 +116,14 @@ class CardioList extends ConsumerWidget {
           ),
         ),
         if (sessions.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(32),
+          Padding(
+            padding: const EdgeInsets.all(32),
             child: Text(
-              'Log treadmill, walks, stairs, bike and more. Cardio counts towards your weekly coach review.',
+              all.isEmpty
+                  ? 'Log treadmill, walks, stairs, bike and more. Cardio counts towards your weekly coach review.'
+                  : range == CardioRange.today
+                  ? 'No cardio logged today yet.'
+                  : 'No cardio in the last 7 days.',
               textAlign: TextAlign.center,
             ),
           ),

@@ -1,6 +1,7 @@
 import '../models/food.dart';
 import '../models/progress.dart';
 import '../models/workout.dart';
+import 'exercise_catalog.dart';
 
 /// Standard foods, values per 100 g, rounded from USDA FoodData Central.
 /// In production this table is imported from FoodData Central (public domain)
@@ -346,7 +347,10 @@ final extraFoods = <FoodItem>[
   _f('crisps', 'Potato crisps / chips', 536, 7, 34.6, 53, fiber: 4.4, sugar: 0.3),
 ];
 
-const exerciseLibrary = <Exercise>[
+/// The full library: the original exercises plus the extended catalogue.
+final exerciseLibrary = <Exercise>[..._coreExercises, ...extraExercises];
+
+const _coreExercises = <Exercise>[
   Exercise(
     id: 'ex_squat',
     name: 'Barbell back squat',
@@ -363,7 +367,7 @@ const exerciseLibrary = <Exercise>[
   ),
   Exercise(
     id: 'ex_rdl',
-    name: 'Romanian deadlift',
+    name: 'Romanian deadlift (barbell)',
     muscleGroup: 'Hamstrings',
     equipment: 'Barbell',
     instructions:

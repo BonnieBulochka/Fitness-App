@@ -11,6 +11,14 @@ class Exercise {
   /// True for time-based exercises such as planks.
   final bool timed;
 
+  /// Id of the exercise whose 3D demonstration this one reuses (same
+  /// movement pattern, e.g. dumbbell RDL → barbell RDL). Null = its own.
+  final String? demoAs;
+
+  /// Coaching scenarios: how stance, grip or set-up shifts the work between
+  /// muscles ("feet turned out 45° → more glutes").
+  final List<String> variations;
+
   const Exercise({
     required this.id,
     required this.name,
@@ -19,7 +27,11 @@ class Exercise {
     required this.instructions,
     this.videoUrl,
     this.timed = false,
+    this.demoAs,
+    this.variations = const [],
   });
+
+  String get demoId => demoAs ?? id;
 }
 
 /// An exercise inside a routine with its prescription.

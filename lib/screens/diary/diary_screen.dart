@@ -10,6 +10,7 @@ import '../../widgets/requires_registration.dart';
 import '../../services/achievements.dart';
 import '../../services/health_service.dart';
 import '../foods/food_search_screen.dart';
+import '../foods/portion_dialog.dart';
 
 class DiaryScreen extends ConsumerWidget {
   const DiaryScreen({super.key});
@@ -20,14 +21,8 @@ class DiaryScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Food diary'),
         actions: [
-          if (ref.watch(accountProvider).canTrack) ...[
-            IconButton(
-              key: const Key('addFood'),
-              tooltip: 'Add food',
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: () => _pickMealThen(context, ref, (mealId) => FoodSearchScreen(logToMealId: mealId)),
-            ),
-          ] else
+          // Food is added with the "+" of each meal.
+          if (!ref.watch(accountProvider).canTrack)
             IconButton(
               tooltip: 'Food library',
               icon: const Icon(Icons.menu_book_outlined),
@@ -41,25 +36,40 @@ class DiaryScreen extends ConsumerWidget {
   }
 }
 
-/// Asks which meal, then opens [screen] for it.
-Future<void> _pickMealThen(BuildContext context, WidgetRef ref, Widget Function(String mealId) screen) async {
+/// Asks which meal.
+Future<String?> _pickMeal(BuildContext context, WidgetRef ref, {String title = 'Which meal?'}) {
   final slots = ref.read(mealSlotsProvider);
-  final mealId = await showModalBottomSheet<String>(
+  return showModalBottomSheet<String>(
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ListTile(title: Text('Add to which meal?', style: Theme.of(ctx).textTheme.titleMedium)),
+          ListTile(title: Text(title, style: Theme.of(ctx).textTheme.titleMedium)),
           for (final m in slots)
-            ListTile(leading: const Icon(Icons.restaurant), title: Text(m.name), onTap: () => Navigator.pop(ctx, m.id)),
+            ListTile(
+              key: Key('pick_${m.id}'),
+              leading: const Icon(Icons.restaurant),
+              title: Text(m.name),
+              onTap: () => Navigator.pop(ctx, m.id),
+            ),
         ],
       ),
     ),
   );
-  if (mealId != null && context.mounted) {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen(mealId)));
-  }
+}
+
+void _paste(BuildContext context, WidgetRef ref, CopiedMeal copied, DateTime day, String mealId) {
+  ref.read(diaryProvider.notifier).copyTo(copied.entries, [day], mealId: mealId);
+  final meal = ref.read(mealSlotsProvider).where((m) => m.id == mealId).firstOrNull?.name ?? 'meal';
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        '${copied.entries.length} item${copied.entries.length == 1 ? '' : 's'} pasted into $meal, '
+        '${DateFormat.MMMEd().format(day)}',
+      ),
+    ),
+  );
 }
 
 class _DiaryBody extends ConsumerWidget {
@@ -126,6 +136,34 @@ class _DiaryBody extends ConsumerWidget {
           ),
         ),
         _Trackers(day: day),
+        if (ref.watch(mealClipboardProvider) case final copied?)
+          Card(
+            key: const Key('clipboardBanner'),
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: ListTile(
+              leading: const Icon(Icons.content_paste),
+              title: Text('${copied.mealName} copied (${copied.entries.length} items)'),
+              subtitle: Text('From ${DateFormat.MMMEd().format(copied.from)}. Go to any day and paste.'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton(
+                    key: const Key('pasteButton'),
+                    onPressed: () async {
+                      final mealId = await _pickMeal(context, ref, title: 'Paste into which meal?');
+                      if (mealId != null && context.mounted) _paste(context, ref, copied, day, mealId);
+                    },
+                    child: const Text('Paste'),
+                  ),
+                  IconButton(
+                    tooltip: 'Clear',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => ref.read(mealClipboardProvider.notifier).clear(),
+                  ),
+                ],
+              ),
+            ),
+          ),
         for (final slot in slots)
           _MealCard(slot: slot, day: day, entries: entries.where((e) => e.mealId == slot.id).toList()),
         if (orphans.isNotEmpty)
@@ -170,7 +208,7 @@ Future<String?> _askName(BuildContext context, {required String title, String hi
   return name == null || name.isEmpty ? null : name;
 }
 
-enum _MealAction { copy, rename, remove }
+enum _MealAction { copy, paste, copyDays, rename, remove }
 
 class _MealCard extends ConsumerWidget {
   const _MealCard({required this.slot, required this.day, required this.entries, this.editable = true});
@@ -235,10 +273,13 @@ class _MealCard extends ConsumerWidget {
                   PopupMenuButton<_MealAction>(
                     tooltip: 'Meal options',
                     onSelected: (a) => _onAction(context, ref, a),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: _MealAction.copy, child: Text('Copy to other days')),
-                      PopupMenuItem(value: _MealAction.rename, child: Text('Rename')),
-                      PopupMenuItem(value: _MealAction.remove, child: Text('Remove meal')),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: _MealAction.copy, child: Text('Copy')),
+                      if (ref.read(mealClipboardProvider) != null)
+                        const PopupMenuItem(value: _MealAction.paste, child: Text('Paste here')),
+                      const PopupMenuItem(value: _MealAction.copyDays, child: Text('Copy to other days')),
+                      const PopupMenuItem(value: _MealAction.rename, child: Text('Rename')),
+                      const PopupMenuItem(value: _MealAction.remove, child: Text('Remove meal')),
                     ],
                   ),
                 ],
@@ -258,12 +299,21 @@ class _MealCard extends ConsumerWidget {
                 ),
                 onDismissed: (_) => ref.read(diaryProvider.notifier).remove(e.id),
                 child: ListTile(
+                  key: Key('entry_${e.id}'),
                   dense: true,
+                  onTap: () => _editEntry(context, ref, e),
                   title: Text(e.foodName),
                   subtitle: Text(
                     '${e.quantityLabel} · P ${e.macros.protein.round()} · C ${e.macros.carbs.round()} · F ${e.macros.fat.round()}',
                   ),
-                  trailing: Text('${e.macros.kcal.round()} kcal'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('${e.macros.kcal.round()} kcal'),
+                      const SizedBox(width: 4),
+                      Icon(Icons.edit_outlined, size: 16, color: t.colorScheme.onSurfaceVariant),
+                    ],
+                  ),
                 ),
               ),
           if (!done && entries.isEmpty)
@@ -280,10 +330,37 @@ class _MealCard extends ConsumerWidget {
     );
   }
 
+  /// Tap a logged food to change how much was eaten.
+  Future<void> _editEntry(BuildContext context, WidgetRef ref, DiaryEntry e) async {
+    final food = ref.read(foodLibraryProvider.notifier).byId(e.foodId);
+    final shown =
+        food ??
+        FoodItem(id: e.foodId, name: e.foodName, per100g: e.grams > 0 ? e.macros.scale(100 / e.grams) : Macros.zero);
+    final portion = await askPortion(context, shown, initial: food == null ? (e.grams, FoodUnit.g) : e.portion);
+    if (portion == null || !context.mounted) return;
+    final (amount, unit) = portion;
+    final ok = ref.read(diaryProvider.notifier).updatePortion(e, amount, unit, food: food);
+    if (!ok) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('That unit does not work for this food')));
+    }
+  }
+
   Future<void> _onAction(BuildContext context, WidgetRef ref, _MealAction a) async {
     final meals = ref.read(mealSlotsProvider.notifier);
     switch (a) {
       case _MealAction.copy:
+        if (entries.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing to copy yet')));
+          return;
+        }
+        ref.read(mealClipboardProvider.notifier).copy(CopiedMeal(mealName: slot.name, from: day, entries: entries));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('${slot.name} copied. Open any day and choose Paste.')));
+      case _MealAction.paste:
+        final copied = ref.read(mealClipboardProvider);
+        if (copied != null) _paste(context, ref, copied, day, slot.id);
+      case _MealAction.copyDays:
         if (entries.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing to copy yet')));
           return;
@@ -412,6 +489,18 @@ class _TrackersState extends ConsumerState<_Trackers> {
     }
   }
 
+  Future<void> _editWater() async {
+    final delta = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _WaterSheet(current: ref.read(waterProvider.notifier).of(widget.day)),
+    );
+    if (delta == null || delta == 0 || !mounted) return;
+    ref.read(waterProvider.notifier).add(widget.day, delta);
+    if (delta > 0) await celebrateGoals(context, ref);
+  }
+
   Future<void> _editSteps() async {
     final notifier = ref.read(stepsProvider.notifier);
     final c = TextEditingController(text: '${notifier.of(widget.day)}');
@@ -528,18 +617,8 @@ class _TrackersState extends ConsumerState<_Trackers> {
           value: '${(water / 1000).toStringAsFixed(2)} L',
           goal: 'of ${(goals.waterMl / 1000).toStringAsFixed(1)} L water',
           ratio: goals.waterMl == 0 ? 0 : water / goals.waterMl,
-          actions: [
-            small(
-              Icons.remove,
-              'Remove a glass',
-              () => ref.read(waterProvider.notifier).add(widget.day, -250),
-              const Key('waterMinus'),
-            ),
-            small(Icons.add, 'Add a glass (250 ml)', () async {
-              ref.read(waterProvider.notifier).add(widget.day, 250);
-              await celebrateGoals(context, ref);
-            }, const Key('waterPlus')),
-          ],
+          onTap: _editWater,
+          actions: [small(Icons.add, 'Add water', _editWater, const Key('waterPlus'))],
         ),
         const SizedBox(width: 8),
         tile(
@@ -553,6 +632,89 @@ class _TrackersState extends ConsumerState<_Trackers> {
           actions: [small(Icons.sync, 'Sync steps', _syncSteps, const Key('stepsSync'))],
         ),
       ],
+    );
+  }
+}
+
+/// Add (or take back) any amount of water. Pops the change in ml.
+class _WaterSheet extends StatefulWidget {
+  const _WaterSheet({required this.current});
+  final int current;
+
+  @override
+  State<_WaterSheet> createState() => _WaterSheetState();
+}
+
+class _WaterSheetState extends State<_WaterSheet> {
+  final _ml = TextEditingController();
+  static const _presets = [100, 200, 250, 330, 500, 750, 1000];
+
+  int? get _value => int.tryParse(_ml.text.trim());
+
+  @override
+  void dispose() {
+    _ml.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final v = _value;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Water', style: t.textTheme.titleLarge),
+          Text('${widget.current} ml so far', style: t.textTheme.bodySmall),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in _presets)
+                ActionChip(
+                  key: Key('water_$p'),
+                  avatar: const Icon(Icons.water_drop, size: 16),
+                  label: Text(p >= 1000 ? '+${p / 1000} L' : '+$p ml'),
+                  onPressed: () => Navigator.pop(context, p),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('waterAmount'),
+            controller: _ml,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Custom amount', suffixText: 'ml'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('waterRemove'),
+                  onPressed: v == null || v <= 0 || widget.current == 0
+                      ? null
+                      : () => Navigator.pop(context, -v.clamp(0, widget.current)),
+                  child: const Text('Remove'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  key: const Key('waterAdd'),
+                  onPressed: v == null || v <= 0 ? null : () => Navigator.pop(context, v),
+                  child: const Text('Add'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../data/providers.dart';
 import '../../widgets/requires_registration.dart';
 import '../../services/achievements.dart';
+import '../onboarding/consent.dart';
 import 'cardio_screen.dart';
 import 'exercise_library_screen.dart';
 import 'routine_editor_screen.dart';
@@ -145,6 +146,9 @@ class _RoutineList extends ConsumerWidget {
                         onPressed: r.exercises.isEmpty
                             ? null
                             : () async {
+                                // Weights and reps are personal data.
+                                if (!await ensureDataConsent(context, ref, source: 'first workout')) return;
+                                if (!context.mounted) return;
                                 await Navigator.of(context)
                                     .push(MaterialPageRoute(builder: (_) => WorkoutSessionScreen(routine: r)));
                                 if (context.mounted) await celebrateGoals(context, ref);

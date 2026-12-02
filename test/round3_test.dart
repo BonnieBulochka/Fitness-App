@@ -124,7 +124,7 @@ void main() {
 
   test('every exercise has a technique animation that stays on screen', () {
     for (final e in exerciseLibrary) {
-      final m = moveFor(e.id);
+      final m = moveFor(e.demoId);
       expect(m, isNotNull, reason: e.id);
       final b = DummyPainter.boundsOf(m!);
       expect(b.width, lessThan(4), reason: e.id);
