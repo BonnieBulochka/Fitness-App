@@ -8,6 +8,7 @@ import '../../services/coach_controller.dart';
 import '../../theme.dart';
 import '../../widgets/requires_registration.dart';
 import '../onboarding/questionnaire_screen.dart';
+import 'find_coach.dart';
 
 class CoachScreen extends ConsumerWidget {
   const CoachScreen({super.key});
@@ -15,11 +16,29 @@ class CoachScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(accountProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('AI coach'), actions: const [ProfileButton()]),
-      body: RequiresRegistration(
-        feature: 'the AI coach',
-        child: account.premium ? const _CoachBody() : const _Paywall(),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Coach'),
+          actions: const [ProfileButton()],
+          bottom: const TabBar(
+            tabs: [
+              Tab(key: Key('aiCoachTab'), icon: Icon(Icons.auto_awesome), text: 'AI coach'),
+              Tab(key: Key('findCoachTab'), icon: Icon(Icons.groups_outlined), text: 'Find a coach'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            RequiresRegistration(
+              feature: 'the AI coach',
+              highlight: 'AI coach',
+              child: account.premium ? const _CoachBody() : const _Paywall(),
+            ),
+            const FindCoachView(),
+          ],
+        ),
       ),
     );
   }

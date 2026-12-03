@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers.dart';
+
 Future<ProviderContainer> _container([Map<String, Object> prefs = const {}]) async {
   SharedPreferences.setMockInitialValues(prefs);
   final p = await SharedPreferences.getInstance();
@@ -90,15 +92,44 @@ void main() {
   });
 
   group('UI', () {
-    testWidgets('guest sees registration gate on the food diary', (tester) async {
+    testWidgets('first launch asks for the terms; a guest can then log food after agreeing to data use', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.5;
+      addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final p = await SharedPreferences.getInstance();
       await tester.pumpWidget(
         ProviderScope(overrides: [localStoreProvider.overrideWithValue(LocalStore(p))], child: const FitnessApp()),
       );
+      await tester.pumpAndSettle();
+      expect(find.text('Continue as guest'), findsNothing, reason: 'terms come first');
+      final accept = find.byKey(const Key('acceptTermsGate'));
+      expect(tester.widget<FilledButton>(accept).onPressed, isNull);
+      await passTermsGate(tester);
+      var log = LocalStore(p).readList('consent_log');
+      expect({for (final e in log) e['purpose']: e['granted']}, {'terms': true, 'privacy': true});
+      expect(log.every((e) => e['source'] == 'first launch' && e['subject'] == null), isTrue);
+
       await tester.tap(find.text('Continue as guest'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Create a free account to use the food diary'), findsOneWidget);
+      // What an account adds, then on to the app.
+      expect(find.byKey(const Key('signUpPrompt')), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('startLogging')));
+      await tester.pumpAndSettle();
+      // Terms are already accepted; only the data consent is asked.
+      expect(find.text('Read and accepted'), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('acceptHealth')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('agreeConsent')));
+      await tester.pumpAndSettle();
+      expect(find.text('Breakfast'), findsOneWidget);
+      log = LocalStore(p).readList('consent_log');
+      expect(log.where((e) => e['purpose'] == 'healthData' && e['granted'] == true), hasLength(1));
     });
 
     testWidgets('register needs both documents read to the end and both required consents; consent is logged', (
@@ -112,12 +143,12 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(overrides: [localStoreProvider.overrideWithValue(LocalStore(p))], child: const FitnessApp()),
       );
+      await passTermsGate(tester);
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Alex');
       await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'alex@example.com');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'secret123');
 
       Future<void> show(String key) async {
         await tester.scrollUntilVisible(find.byKey(Key(key)), 200, scrollable: find.byType(Scrollable).first);
@@ -162,7 +193,9 @@ void main() {
 
       final log = LocalStore(p).readList('consent_log');
       expect(log.map((e) => e['purpose']).toSet(), containsAll(['terms', 'privacy', 'healthData', 'photos']));
-      expect(log.every((e) => e['source'] == 'registration' && e['subject'] == 'alex@example.com'), isTrue);
+      final registration = log.where((e) => e['source'] == 'registration');
+      expect(registration.map((e) => e['purpose']).toSet(), containsAll(['terms', 'privacy', 'healthData', 'photos']));
+      expect(registration.every((e) => e['subject'] == 'alex@example.com'), isTrue);
     });
 
     testWidgets('completing a set starts the rest countdown, a heavier set is a record', (tester) async {
@@ -189,13 +222,19 @@ void main() {
           child: const MaterialApp(home: WorkoutSessionScreen(routine: routine)),
         ),
       );
-      // All sets are listed up front, prefilled from last time.
+      // All sets are listed up front, last time's numbers as suggestions:
+      // the field itself is empty, so typing doesn't need deleting first.
       expect(find.byKey(const Key('done_0_0')), findsOneWidget);
       expect(find.byKey(const Key('done_0_1')), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('kg_0_0'))).controller!.text, '60');
+      final kg = tester.widget<TextField>(find.byKey(const Key('kg_0_0')));
+      expect(kg.controller!.text, '');
+      expect(kg.decoration!.hintText, '60');
+      expect(find.byKey(const Key('workoutClock')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('done_0_0')));
       await tester.pump();
+      // Ticking accepts the suggestion.
+      expect(tester.widget<TextField>(find.byKey(const Key('kg_0_0'))).controller!.text, '60');
       expect(find.byKey(const Key('restCountdown')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('restCountdown'))).data, anyOf('2:00', '1:59'));
 

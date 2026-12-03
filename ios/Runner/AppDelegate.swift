@@ -66,6 +66,8 @@ final class TextRecognitionChannel {
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = false
     request.minimumTextHeight = fast ? 0.012 : 0
+    // Labels are often in several European languages at once.
+    request.recognitionLanguages = ["en-US", "de-DE", "fr-FR", "it-IT", "es-ES", "pt-BR"]
     try handler.perform([request])
     return (request.results ?? []).compactMap { obs in
       guard let top = obs.topCandidates(1).first else { return nil }

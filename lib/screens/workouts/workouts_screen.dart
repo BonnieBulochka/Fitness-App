@@ -10,6 +10,7 @@ import 'cardio_screen.dart';
 import 'exercise_library_screen.dart';
 import 'routine_editor_screen.dart';
 import 'strength_progress_screen.dart';
+import 'warm_up_screen.dart';
 import 'workout_session_screen.dart';
 
 class WorkoutsScreen extends ConsumerStatefulWidget {
@@ -31,7 +32,7 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> with SingleTick
   @override
   Widget build(BuildContext context) {
     final cardio = _tabs.index == 1;
-    final canTrack = ref.watch(accountProvider).canTrack;
+    final canLog = ref.watch(accountProvider).hasDataConsent;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Workouts'),
@@ -52,7 +53,7 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> with SingleTick
           ],
         ),
       ),
-      floatingActionButton: cardio && !canTrack
+      floatingActionButton: cardio && !canLog
           ? null
           : FloatingActionButton.extended(
               heroTag: null,
@@ -69,7 +70,7 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> with SingleTick
         controller: _tabs,
         children: const [
           _RoutineList(),
-          RequiresRegistration(feature: 'cardio logging', child: CardioList()),
+          RequiresDataConsent(feature: 'cardio logging', child: CardioList()),
         ],
       ),
     );
@@ -143,16 +144,17 @@ class _RoutineList extends ConsumerWidget {
                         tooltip: 'Start workout',
                         iconSize: 28,
                         icon: const Icon(Icons.play_arrow),
-                        onPressed: r.exercises.isEmpty
-                            ? null
-                            : () async {
-                                // Weights and reps are personal data.
-                                if (!await ensureDataConsent(context, ref, source: 'first workout')) return;
-                                if (!context.mounted) return;
-                                await Navigator.of(context)
-                                    .push(MaterialPageRoute(builder: (_) => WorkoutSessionScreen(routine: r)));
-                                if (context.mounted) await celebrateGoals(context, ref);
-                              },
+                        onPressed: () async {
+                          // Weights and reps are personal data.
+                          if (!await ensureDataConsent(context, ref, source: 'first workout')) return;
+                          if (!context.mounted) return;
+                          final go = await Navigator.of(context)
+                              .push<bool>(MaterialPageRoute(builder: (_) => WarmUpScreen(routine: r)));
+                          if (go != true || !context.mounted) return;
+                          await Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => WorkoutSessionScreen(routine: r)));
+                          if (context.mounted) await celebrateGoals(context, ref);
+                        },
                       ),
                     ],
                   ),

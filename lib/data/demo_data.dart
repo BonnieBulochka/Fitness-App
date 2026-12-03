@@ -1,3 +1,5 @@
+import 'strength_split.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
@@ -165,6 +167,10 @@ void loadDemoAccount(WidgetRef ref) {
       ],
     ),
   );
+
+  for (final r in strengthSplit) {
+    routines.upsert(r);
+  }
 
   // ---- user recipes: one shared with the community, one private
   final recipes = ref.read(recipesProvider.notifier);

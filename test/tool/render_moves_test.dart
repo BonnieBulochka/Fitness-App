@@ -8,11 +8,12 @@ import 'package:fitness_app/data/seed_data.dart';
 import 'package:fitness_app/theme.dart';
 import 'package:fitness_app/widgets/technique/dummy.dart';
 import 'package:fitness_app/widgets/technique/moves.dart';
+import 'package:fitness_app/widgets/technique/muscles.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> _sheet(WidgetTester tester, String path, List<String> ids, {bool bonnie = false}) async {
-  const cell = 170.0;
+  const cell = 1.0 * int.fromEnvironment('CELL', defaultValue: 170);
   const yaws = [0.0, 35.0, 90.0, 270.0];
   final colors = DummyColors.of(buildTheme(Brightness.dark), bonnie: bonnie);
   final rec = ui.PictureRecorder();
@@ -26,7 +27,15 @@ Future<void> _sheet(WidgetTester tester, String path, List<String> ids, {bool bo
       canvas.translate(k * cell, i * cell);
       canvas.clipRect(const Rect.fromLTWH(0, 0, cell, cell));
       final t = k == 0 ? 0.0 : 0.5 / m.reps;
-      DummyPainter(m, t, colors, b, yaw: yaws[k], bonnie: bonnie).paint(canvas, const Size(cell, cell));
+      DummyPainter(
+        m,
+        t,
+        colors,
+        b,
+        yaw: yaws[k],
+        bonnie: bonnie,
+        muscles: musclesFor(ids[i]),
+      ).paint(canvas, const Size(cell, cell));
       canvas.restore();
     }
   }
@@ -39,6 +48,19 @@ void main() {
   testWidgets('render sheets', (tester) async {
     const out = String.fromEnvironment('OUT');
     if (out.isEmpty) return;
+    const only = String.fromEnvironment('IDS');
+    if (only.isNotEmpty) {
+      final ids = only.split(',');
+      for (var i = 0; i < ids.length; i += 8) {
+        await _sheet(
+          tester,
+          '${out}_ids${i ~/ 8}.png',
+          ids.sublist(i, (i + 8).clamp(0, ids.length)),
+          bonnie: const bool.fromEnvironment('BONNIE'),
+        );
+      }
+      return;
+    }
     final ids = exerciseLibrary.map((e) => e.demoId).toSet().toList();
     await _sheet(tester, '${out}_1.png', ids.sublist(0, 16));
     await _sheet(tester, '${out}_2.png', ids.sublist(16, ids.length));

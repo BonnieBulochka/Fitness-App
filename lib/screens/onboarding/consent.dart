@@ -8,13 +8,19 @@ import 'legal_texts.dart';
 /// What the user has ticked so far. Shared by registration and the consent
 /// prompt shown the first time personal data is entered.
 class ConsentChoices extends ChangeNotifier {
-  ConsentChoices([ConsentRecord? existing]) {
-    if (existing != null && existing.isCurrent) {
-      termsAccepted = privacyRead = healthData = photos = true;
+  ConsentChoices([ConsentRecord? existing, this.needPhotos = true]) {
+    if (existing != null && existing.termsCurrent) {
+      termsAccepted = privacyRead = true;
+      healthData = existing.healthData;
+      photos = existing.photos;
     }
     aiProcessing = existing?.aiProcessing ?? false;
     marketing = existing?.marketing ?? false;
   }
+
+  /// Photo consent is required for an account; logging food or workouts
+  /// as a guest doesn't need it.
+  final bool needPhotos;
 
   bool termsAccepted = false;
   bool privacyRead = false;
@@ -23,7 +29,7 @@ class ConsentChoices extends ChangeNotifier {
   bool aiProcessing = false;
   bool marketing = false;
 
-  bool get complete => termsAccepted && privacyRead && healthData && photos;
+  bool get complete => termsAccepted && privacyRead && healthData && (photos || !needPhotos);
 
   void update(void Function(ConsentChoices c) f) {
     f(this);
@@ -99,9 +105,9 @@ class ConsentSection extends StatelessWidget {
             key: const Key('acceptPhotos'),
             value: choices.photos,
             onChanged: (v) => choices.update((c) => c.photos = v!),
-            title: const Text(
-              'I consent to the storage and processing of my progress and meal photos. '
-              'They stay private and are never shared. Required',
+            title: Text(
+              'I consent to the storage and processing of my progress, meal and profile photos. '
+              'They stay private and are never shared. ${choices.needPhotos ? 'Required' : 'Needed for photos'}',
             ),
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
@@ -269,25 +275,37 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
 }
 
 /// Makes sure the mandatory data-processing consent is in place before the
-/// user enters personal data for the first time (guests included). Returns
-/// false if the user declines.
-Future<bool> ensureDataConsent(BuildContext context, WidgetRef ref, {required String source}) async {
-  if (ref.read(accountProvider).hasDataConsent) return true;
-  final ok = await Navigator.of(context)
-      .push<bool>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => ConsentScreen(source: source)));
+/// user enters personal data for the first time (guests included). With
+/// [photos], the photo consent is needed too. Returns false if the user
+/// declines.
+Future<bool> ensureDataConsent(
+  BuildContext context,
+  WidgetRef ref, {
+  required String source,
+  bool photos = false,
+}) async {
+  final a = ref.read(accountProvider);
+  if (photos ? a.hasDataConsent && a.hasPhotoConsent : a.hasDataConsent) return true;
+  final ok = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => ConsentScreen(source: source, needPhotos: photos),
+    ),
+  );
   return ok == true;
 }
 
 class ConsentScreen extends ConsumerStatefulWidget {
-  const ConsentScreen({super.key, required this.source});
+  const ConsentScreen({super.key, required this.source, this.needPhotos = false});
   final String source;
+  final bool needPhotos;
 
   @override
   ConsumerState<ConsentScreen> createState() => _ConsentScreenState();
 }
 
 class _ConsentScreenState extends ConsumerState<ConsentScreen> {
-  late final _choices = ConsentChoices(ref.read(accountProvider).consent);
+  late final _choices = ConsentChoices(ref.read(accountProvider).consent, widget.needPhotos);
 
   @override
   void dispose() {

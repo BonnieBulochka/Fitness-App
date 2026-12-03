@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,14 +11,20 @@ import '../../services/notification_service.dart';
 import '../../services/records.dart';
 import '../../theme.dart';
 import '../../widgets/technique_button.dart';
+import 'exercise_library_screen.dart';
 
+/// One set. The fields start empty and show last time's numbers as grey
+/// suggestions: tap and type to change them, or tick to accept them.
 class _SetRow {
-  _SetRow({String kg = '', String reps = ''})
-    : kg = TextEditingController(text: kg),
-      reps = TextEditingController(text: reps);
-  final TextEditingController kg;
-  final TextEditingController reps; // seconds for timed exercises
+  _SetRow({this.kgHint = '', this.repsHint = ''});
+  final TextEditingController kg = TextEditingController();
+  final TextEditingController reps = TextEditingController(); // seconds for timed exercises
+  final String kgHint;
+  final String repsHint;
   bool done = false;
+
+  String get kgValue => kg.text.trim().isEmpty ? kgHint : kg.text.trim();
+  String get repsValue => reps.text.trim().isEmpty ? repsHint : reps.text.trim();
 
   void dispose() {
     kg.dispose();
@@ -36,6 +43,13 @@ class _ExerciseBlock {
   bool get bodyweight => exercise.equipment.toLowerCase().contains('bodyweight');
 }
 
+/// 1:05:09 or 42:17.
+String formatDuration(Duration d) {
+  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+  String two(int v) => v.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
+}
+
 String _num(double? v) => v == null ? '' : (v == v.roundToDouble() ? '${v.round()}' : '$v');
 
 /// The whole routine on one screen: every exercise with its sets, editable
@@ -52,37 +66,78 @@ class WorkoutSessionScreen extends ConsumerStatefulWidget {
 
 class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
   late final List<_ExerciseBlock> _blocks;
-  final _startedAt = DateTime.now();
+  final _startedAt = clock.now();
   final _records = <PersonalRecord>[];
-  Timer? _timer;
+  Timer? _clock;
   DateTime? _restEndsAt;
+  int? _lastBeep;
+  DateTime? _goUntil;
   WorkoutLog? _finished;
   bool _updateRoutine = true;
 
   @override
   void initState() {
     super.initState();
-    final logs = ref.read(workoutLogsProvider);
-    _blocks = [
-      for (final item in widget.routine.exercises)
-        () {
-          final prev = lastPerformance(item.exerciseId, logs);
-          final ex = exerciseById(item.exerciseId);
-          return _ExerciseBlock(item, ex, [
-            for (var i = 0; i < item.sets; i++)
-              _SetRow(
-                kg: _num(i < prev.length ? prev[i].weightKg ?? item.weightKg : item.weightKg),
-                reps: ex.timed ? '${item.durationSeconds ?? 45}' : '${item.reps ?? 10}',
-              ),
-          ], prev);
-        }(),
-    ];
+    _blocks = [for (final item in widget.routine.exercises) _block(item)];
     NotificationService.instance.requestPermission();
+    // Keeps the workout clock and the rest countdown moving.
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  _ExerciseBlock _block(RoutineExercise item) {
+    final prev = lastPerformance(item.exerciseId, ref.read(workoutLogsProvider));
+    final ex = exerciseById(item.exerciseId);
+    return _ExerciseBlock(item, ex, [
+      for (var i = 0; i < item.sets; i++)
+        _SetRow(
+          kgHint: _num(i < prev.length ? prev[i].weightKg ?? item.weightKg : item.weightKg),
+          repsHint: ex.timed ? '${item.durationSeconds ?? 45}' : '${item.reps ?? 10}',
+        ),
+    ], prev);
+  }
+
+  /// Adds an exercise in the middle of the workout.
+  Future<void> _addExercise() async {
+    final ex = await Navigator.of(context)
+        .push<Exercise>(MaterialPageRoute(builder: (_) => const ExerciseLibraryScreen(pickMode: true)));
+    if (ex == null || !mounted) return;
+    final last = lastPerformance(ex.id, ref.read(workoutLogsProvider));
+    final item = ex.timed
+        ? RoutineExercise(exerciseId: ex.id, sets: 3, reps: null, durationSeconds: 45)
+        : RoutineExercise(
+            exerciseId: ex.id,
+            sets: last.isEmpty ? 3 : last.length,
+            reps: last.isEmpty ? 10 : last.first.reps,
+            weightKg: last.isEmpty ? null : last.first.weightKg,
+          );
+    setState(() => _blocks.add(_block(item)));
+    _say('${ex.name} added at the end');
+  }
+
+  void _tick() {
+    if (!mounted) return;
+    final r = _remaining;
+    if (_restEndsAt != null) {
+      final s = (r.inMilliseconds / 1000).ceil();
+      if (s <= 3 && s > 0 && s != _lastBeep) {
+        _lastBeep = s;
+        HapticFeedback.mediumImpact();
+        SystemSound.play(SystemSoundType.click);
+      }
+      if (r == Duration.zero) {
+        _restEndsAt = null;
+        _lastBeep = null;
+        _goUntil = clock.now().add(const Duration(milliseconds: 1200));
+        HapticFeedback.heavyImpact();
+        SystemSound.play(SystemSoundType.alert);
+      }
+    }
+    setState(() {});
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _clock?.cancel();
     NotificationService.instance.cancelRest();
     for (final b in _blocks) {
       for (final r in b.rows) {
@@ -95,7 +150,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
   Duration get _remaining {
     final end = _restEndsAt;
     if (end == null) return Duration.zero;
-    final d = end.difference(DateTime.now());
+    final d = end.difference(clock.now());
     return d.isNegative ? Duration.zero : d;
   }
 
@@ -103,8 +158,8 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
   int get _totalCount => _blocks.fold(0, (a, b) => a + b.rows.length);
 
   SetLog? _toLog(_ExerciseBlock b, _SetRow r) {
-    final kg = double.tryParse(r.kg.text.replaceAll(',', '.'));
-    final n = int.tryParse(r.reps.text);
+    final kg = double.tryParse(r.kgValue.replaceAll(',', '.'));
+    final n = int.tryParse(r.repsValue);
     if (n == null || n <= 0) return null;
     return b.timed
         ? SetLog(exerciseId: b.exercise.id, reps: 1, durationSeconds: n, weightKg: kg)
@@ -117,8 +172,8 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       if (i >= 0) {
         final r = b.rows[i];
         final what = b.timed
-            ? '${r.reps.text}s'
-            : '${r.reps.text} reps${r.kg.text.isEmpty ? '' : ' @ ${r.kg.text} kg'}';
+            ? '${r.repsValue}s'
+            : '${r.repsValue} reps${r.kgValue.isEmpty ? '' : ' @ ${r.kgValue} kg'}';
         return '${b.exercise.name} – set ${i + 1}, $what';
       }
     }
@@ -150,7 +205,12 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
           if (row.done) ?_toLog(other, row),
     ];
     final record = checkRecord(log, history);
-    setState(() => r.done = true);
+    setState(() {
+      // Accepted suggestions become the set's numbers.
+      if (r.kg.text.trim().isEmpty) r.kg.text = r.kgHint;
+      if (r.reps.text.trim().isEmpty) r.reps.text = r.repsHint;
+      r.done = true;
+    });
 
     final next = _nextUp();
     if (next != null) _startRest(b.item.restSeconds, next);
@@ -163,20 +223,12 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
 
   void _startRest(int seconds, String nextUp) {
     if (seconds <= 0) return;
-    _restEndsAt = DateTime.now().add(Duration(seconds: seconds));
+    _restEndsAt = clock.now().add(Duration(seconds: seconds));
+    _lastBeep = null;
     NotificationService.instance.scheduleRestOver(
       after: Duration(seconds: seconds),
       nextUp: nextUp,
     );
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_remaining == Duration.zero) {
-        t.cancel();
-        _restEndsAt = null;
-        HapticFeedback.heavyImpact();
-      }
-      if (mounted) setState(() {});
-    });
     setState(() {});
   }
 
@@ -189,9 +241,11 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
   }
 
   void _skipRest() {
-    _timer?.cancel();
     NotificationService.instance.cancelRest();
-    setState(() => _restEndsAt = null);
+    setState(() {
+      _restEndsAt = null;
+      _lastBeep = null;
+    });
   }
 
   void _say(String text) => ScaffoldMessenger.of(context)
@@ -230,13 +284,16 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
           if (r.done) ?_toLog(b, r),
     ];
     _skipRest();
+    _clock?.cancel();
+    final took = clock.now().difference(_startedAt);
     final log = WorkoutLog(
       id: newId('log'),
       routineId: widget.routine.id,
       routineName: widget.routine.name,
-      date: DateTime.now(),
+      date: clock.now(),
       sets: sets,
-      durationMinutes: DateTime.now().difference(_startedAt).inMinutes,
+      durationMinutes: took.inMinutes,
+      durationSeconds: took.inSeconds,
     );
     ref.read(workoutLogsProvider.notifier).upsert(log);
     setState(() => _finished = log);
@@ -306,6 +363,8 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     final r = _remaining;
     final resting = _restEndsAt != null;
     final mmss = '${r.inMinutes}:${(r.inSeconds % 60).toString().padLeft(2, '0')}';
+    final countdown = resting && r.inMilliseconds <= 3000 ? (r.inMilliseconds / 1000).ceil() : null;
+    final go = _goUntil != null && clock.now().isBefore(_goUntil!);
 
     return PopScope(
       canPop: _doneCount == 0,
@@ -315,7 +374,17 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.routine.name),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.routine.name, overflow: TextOverflow.ellipsis),
+              Text(
+                '⏱ ${formatDuration(clock.now().difference(_startedAt))}',
+                key: const Key('workoutClock'),
+                style: t.textTheme.labelMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+            ],
+          ),
           actions: [
             if (resting)
               Padding(
@@ -347,9 +416,46 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
             child: LinearProgressIndicator(value: _totalCount == 0 ? 0 : _doneCount / _totalCount),
           ),
         ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 48),
-          children: [for (var bi = 0; bi < _blocks.length; bi++) _exerciseCard(bi, _blocks[bi])],
+        body: Stack(
+          children: [
+            ListView(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 48),
+              children: [
+                if (_blocks.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('Add your first exercise to start.', textAlign: TextAlign.center),
+                  ),
+                for (var bi = 0; bi < _blocks.length; bi++) _exerciseCard(bi, _blocks[bi]),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('addExerciseLive'),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add exercise'),
+                  onPressed: _addExercise,
+                ),
+              ],
+            ),
+            if (countdown != null || go)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    child: Center(
+                      child: Text(
+                        go ? 'GO!' : '$countdown',
+                        key: const Key('restCountdownBig'),
+                        style: t.textTheme.displayLarge?.copyWith(
+                          fontSize: 140,
+                          fontWeight: FontWeight.w900,
+                          color: go ? t.colorScheme.secondary : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -441,7 +547,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                   label: const Text('Add set'),
                   onPressed: () => setState(() {
                     final last = b.rows.last;
-                    b.rows.add(_SetRow(kg: last.kg.text, reps: last.reps.text));
+                    b.rows.add(_SetRow(kgHint: last.kgValue, repsHint: last.repsValue));
                   }),
                 ),
                 if (b.rows.length > 1 && !b.rows.last.done)
@@ -469,6 +575,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
         : '${prev.weightKg == null ? '' : '${_num(prev.weightKg)} kg × '}${prev.reps}';
     InputDecoration deco(String hint) => InputDecoration(
       hintText: hint,
+      hintStyle: TextStyle(color: t.colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
       isDense: true,
       filled: true,
       fillColor: r.done ? Colors.transparent : t.colorScheme.surfaceContainerHighest,
@@ -499,7 +606,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                 enabled: !r.done,
                 textAlign: TextAlign.center,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: deco(b.bodyweight || b.timed ? 'BW' : 'kg'),
+                decoration: deco(r.kgHint.isNotEmpty ? r.kgHint : (b.bodyweight || b.timed ? 'BW' : 'kg')),
               ),
             ),
           ),
@@ -513,7 +620,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                 enabled: !r.done,
                 textAlign: TextAlign.center,
                 keyboardType: TextInputType.number,
-                decoration: deco(b.timed ? 's' : 'reps'),
+                decoration: deco(r.repsHint.isNotEmpty ? r.repsHint : (b.timed ? 's' : 'reps')),
               ),
             ),
           ),
@@ -569,7 +676,7 @@ class _Summary extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              stat('${log.durationMinutes}', 'minutes'),
+              stat(formatDuration(Duration(seconds: log.durationSeconds ?? log.durationMinutes * 60)), 'total time'),
               stat('${log.sets.length}', 'sets'),
               stat('${volume.round()}', 'kg volume'),
             ],

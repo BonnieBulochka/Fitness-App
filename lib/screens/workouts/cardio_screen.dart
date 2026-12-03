@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../models/workout.dart';
 import '../../services/achievements.dart';
 import '../../services/health_service.dart';
+import '../../services/health_sync.dart';
 import '../../theme.dart';
 
 IconData cardioIcon(CardioType t) => switch (t) {
@@ -321,7 +322,7 @@ Future<void> _importFromWatch(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   List<CardioSession> found;
   try {
-    if (!await HealthService.instance.connect()) throw Exception('access not granted');
+    if (!await ref.read(healthSyncProvider.notifier).connect()) throw Exception('access not granted');
     found = await HealthService.instance.cardioSince(DateTime.now().subtract(const Duration(days: 30)));
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('Could not read workouts: $e')));

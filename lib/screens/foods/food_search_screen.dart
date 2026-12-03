@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../models/food.dart';
 import '../../services/label_parser.dart';
+import '../../widgets/requires_registration.dart';
 import '../../services/open_food_facts.dart';
 import 'barcode_scan_screen.dart';
 import 'label_scan_screen.dart';
@@ -70,6 +71,8 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                     onPressed: _busy
                         ? null
                         : () async {
+                            if (!await requireAccount(context, ref, highlight: 'AI food scanning')) return;
+                            if (!context.mounted) return;
                             final logged = await Navigator.of(context).push<bool>(
                               MaterialPageRoute(builder: (_) => MealScanScreen(mealId: widget.logToMealId!)),
                             );

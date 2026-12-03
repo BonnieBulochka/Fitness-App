@@ -16,14 +16,29 @@ class TextPiece {
 /// Rebuilds table rows from loose text pieces: label and value of a
 /// nutrition table row are often recognised separately.
 String rowsToText(List<TextPiece> pieces) {
+  if (pieces.isEmpty) return '';
+  final heights = pieces.map((p) => p.h).toList()..sort();
+  final lineH = heights[heights.length ~/ 2];
   final sorted = [...pieces]..sort((a, b) => a.cy.compareTo(b.cy));
   final rows = <List<TextPiece>>[];
+  final centres = <double>[];
   for (final p in sorted) {
-    final row = rows.isEmpty ? null : rows.last;
-    if (row != null && (p.cy - row.first.cy).abs() < row.first.h * 0.6) {
-      row.add(p);
-    } else {
+    // Join the nearest row whose centre is within half a line height.
+    var best = -1;
+    var bestD = lineH * 0.55;
+    for (var i = rows.length - 1; i >= 0 && i >= rows.length - 4; i--) {
+      final d = (p.cy - centres[i]).abs();
+      if (d < bestD) {
+        best = i;
+        bestD = d;
+      }
+    }
+    if (best < 0) {
       rows.add([p]);
+      centres.add(p.cy);
+    } else {
+      rows[best].add(p);
+      centres[best] = rows[best].map((e) => e.cy).reduce((a, b) => a + b) / rows[best].length;
     }
   }
   return rows.map((r) => (r..sort((a, b) => a.x.compareTo(b.x))).map((p) => p.text).join(' ')).join('\n');

@@ -26,7 +26,7 @@ class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingOb
   bool _done = false;
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
   ParsedLabel? _best;
-  ParsedLabel? _previous;
+  final _votes = LabelVotes();
 
   @override
   void initState() {
@@ -77,14 +77,14 @@ class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingOb
     try {
       final reading = await _scanner.scanFrame(img, rotation: rotation);
       if (!mounted || _done) return;
-      final merged = reading.merge(_best);
-      // Two identical complete readings in a row also count as confirmed,
-      // for labels whose numbers don't add up exactly.
-      final confirmed = merged.plausible || (merged.complete && _previous != null && merged.sameAs(_previous!));
-      setState(() {
-        _previous = merged;
-        _best = merged;
-      });
+      if (reading.isEmpty) return;
+      _votes.add(reading);
+      final best = _votes.best;
+      // Done when the values add up and were read the same twice, or when
+      // they were read the same three times (labels that don't add up
+      // exactly, e.g. with alcohol or polyols).
+      final confirmed = (best.plausible && _votes.agreed(2)) || (best.complete && _votes.agreed(3));
+      setState(() => _best = best);
       if (confirmed) _finish();
     } catch (_) {
       // A bad frame is skipped; the next one is tried.

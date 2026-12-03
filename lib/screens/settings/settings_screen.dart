@@ -1,16 +1,24 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../app.dart';
+import '../../backend/backend.dart';
+import '../../backend/sync_controller.dart';
 import '../../data/demo_data.dart';
 import '../../data/providers.dart';
 import '../../models/food.dart';
-import '../../services/health_service.dart';
+import '../../services/health_sync.dart';
+import '../../services/profile_photo.dart';
+import '../onboarding/consent.dart';
 import '../onboarding/legal_texts.dart';
 import '../onboarding/questionnaire_screen.dart';
 import '../onboarding/register_screen.dart';
+import '../onboarding/sign_in_screen.dart';
 import 'consent_log_screen.dart';
 import 'support_screen.dart';
 
@@ -28,9 +36,10 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         children: [
           ListTile(
-            leading: const Icon(Icons.person_outline),
+            key: const Key('meTile'),
+            leading: const _Avatar(),
             title: Text(account.displayName ?? 'Guest'),
-            subtitle: Text(account.email ?? 'Create an account to log food and track progress'),
+            subtitle: Text(account.email ?? 'Create a free account for check-ins, reports and the AI coach'),
             trailing: account.isRegistered
                 ? null
                 : FilledButton(
@@ -49,15 +58,19 @@ class SettingsScreen extends ConsumerWidget {
                 Navigator.of(context).pop();
               },
             ),
+          const _CloudTile(),
           const Divider(),
-          if (account.canTrack)
-            ListTile(
-              leading: const Icon(Icons.track_changes),
-              title: const Text('My goal, body & activity'),
-              subtitle: Text(ref.watch(profileProvider)?.goal.label ?? 'Not filled in yet'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen())),
-            ),
+          ListTile(
+            leading: const Icon(Icons.track_changes),
+            title: const Text('My goal, body & activity'),
+            subtitle: Text(ref.watch(profileProvider)?.goal.label ?? 'Not filled in yet'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              if (!await ensureDataConsent(context, ref, source: 'goal questionnaire')) return;
+              if (!context.mounted) return;
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen()));
+            },
+          ),
           if (account.canTrack && account.premium)
             ListTile(
               leading: const Icon(Icons.assignment_ind_outlined),
@@ -92,21 +105,7 @@ class SettingsScreen extends ConsumerWidget {
             }(),
             onTap: () => _editActivityGoals(context, ref),
           ),
-          ListTile(
-            leading: const Icon(Icons.watch_outlined),
-            title: const Text('Connect Apple Health / Health Connect'),
-            subtitle: const Text('Active calories and steps from your watch'),
-            enabled: account.canTrack,
-            onTap: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                final ok = await HealthService.instance.connect();
-                messenger.showSnackBar(SnackBar(content: Text(ok ? 'Connected' : 'Not connected')));
-              } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Health data unavailable: $e')));
-              }
-            },
-          ),
+          const _HealthTile(),
           if (account.canTrack) const _ReminderTile(),
           ListTile(
             leading: const Icon(Icons.dark_mode_outlined),
@@ -297,7 +296,12 @@ class SettingsScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete everything?'),
-        content: const Text('This permanently deletes your account, logs, check-ins and photos.'),
+        content: Text(
+          ref.read(syncProvider).signedIn
+              ? 'This permanently deletes your account in the cloud and on this phone: logs, check-ins and photos. '
+                    'Only the record of your consents is kept, as the law requires.'
+              : 'This permanently deletes your account, logs, check-ins and photos.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
@@ -305,7 +309,16 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
-    await ref.read(accountProvider.notifier).deleteAccountAndData();
+    try {
+      await ref.read(syncProvider.notifier).deleteAccount();
+    } on BackendException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing was deleted: ${e.message}')));
+      }
+      return;
+    }
+    // The picture file goes too.
+    await ref.read(profilePhotoProvider.notifier).clear();
     ref.invalidate(onboardedProvider);
     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
@@ -364,6 +377,222 @@ class _ReminderTile extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Cloud backup: status, sync now, sign in / out. Hidden when the app is
+/// built without a cloud project.
+class _CloudTile extends ConsumerWidget {
+  const _CloudTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = ref.watch(syncProvider);
+    if (!sync.enabled) return const SizedBox.shrink();
+    final t = Theme.of(context);
+    if (!sync.signedIn) {
+      return ListTile(
+        key: const Key('cloudSignIn'),
+        leading: const Icon(Icons.cloud_off_outlined),
+        title: const Text('Cloud sync is off'),
+        subtitle: Text(
+          ref.watch(accountProvider).isRegistered
+              ? 'Back up your data and use it on other phones'
+              : 'Sign in with your email to back up your data and use it on other phones',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SignInScreen())),
+      );
+    }
+    final last = sync.lastSynced;
+    final status = sync.busy
+        ? 'Syncing…'
+        : sync.error ??
+              (last == null ? 'Waiting to sync' : 'Synced ${DateFormat.Hm().format(last)} · ${sync.user?.email ?? ''}');
+    return Column(
+      children: [
+        ListTile(
+          key: const Key('cloudStatus'),
+          leading: Icon(
+            sync.error == null ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,
+            color: sync.error == null ? t.colorScheme.primary : t.colorScheme.error,
+          ),
+          title: const Text('Cloud sync'),
+          subtitle: Text(status),
+          trailing: IconButton(
+            key: const Key('syncNow'),
+            tooltip: 'Sync now',
+            icon: const Icon(Icons.sync),
+            onPressed: sync.busy ? null : () => ref.read(syncProvider.notifier).syncNow(),
+          ),
+        ),
+        ListTile(
+          key: const Key('signOut'),
+          leading: const Icon(Icons.logout),
+          title: const Text('Sign out'),
+          subtitle: const Text('Your data stays in the cloud and is removed from this phone'),
+          onTap: () => _signOut(context, ref),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('Your data stays safe in the cloud. Sign in again to get it back on this phone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(syncProvider.notifier).signOut();
+    } on BackendException catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
+    // The picture file goes too.
+    await ref.read(profilePhotoProvider.notifier).clear();
+    ref.invalidate(onboardedProvider);
+    if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+}
+
+/// Apple Health / Health Connect: once allowed, steps and watch workouts
+/// come in by themselves.
+class _HealthTile extends ConsumerWidget {
+  const _HealthTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final link = ref.watch(healthSyncProvider);
+    final sync = ref.read(healthSyncProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!link.connected) {
+      return ListTile(
+        key: const Key('healthTile'),
+        leading: const Icon(Icons.watch_outlined),
+        title: const Text('Connect Apple Health / Health Connect'),
+        subtitle: const Text('Steps and watch workouts are then imported automatically'),
+        onTap: () async {
+          if (!await ensureDataConsent(context, ref, source: 'health import')) return;
+          try {
+            final ok = await sync.connect();
+            messenger.showSnackBar(
+              SnackBar(content: Text(ok ? 'Connected. Steps and workouts now import by themselves.' : 'Not connected')),
+            );
+          } catch (e) {
+            messenger.showSnackBar(SnackBar(content: Text('Health data unavailable: $e')));
+          }
+        },
+      );
+    }
+    final last = link.lastRun;
+    return ListTile(
+      key: const Key('healthTile'),
+      leading: const Icon(Icons.watch),
+      title: const Text('Apple Health / Health Connect'),
+      subtitle: Text(
+        'Imports automatically every ${HealthSyncNotifier.every.inMinutes} min'
+        '${last == null ? '' : ' · last ${DateFormat.Hm().format(last)}'}',
+      ),
+      trailing: PopupMenuButton<String>(
+        onSelected: (v) async {
+          if (v == 'now') {
+            final n = await sync.run();
+            messenger.showSnackBar(
+              SnackBar(content: Text(n == 0 ? 'Up to date' : '$n new workout${n == 1 ? '' : 's'} imported')),
+            );
+          } else {
+            sync.disconnect();
+          }
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'now', child: Text('Import now')),
+          PopupMenuItem(value: 'off', child: Text('Stop importing')),
+        ],
+      ),
+    );
+  }
+}
+
+/// The profile picture: tap to take or choose one. Storing a photo needs
+/// the photo consent.
+class _Avatar extends ConsumerWidget {
+  const _Avatar();
+
+  Future<void> _change(BuildContext context, WidgetRef ref) async {
+    final has = ref.read(profilePhotoProvider) != null;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from library'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            if (has)
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Remove photo'),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    final notifier = ref.read(profilePhotoProvider.notifier);
+    if (choice == 'remove') return notifier.clear();
+    if (!await ensureDataConsent(context, ref, source: 'profile photo', photos: true)) return;
+    final picked = await ImagePicker().pickImage(
+      source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+      preferredCameraDevice: CameraDevice.front,
+      maxWidth: 600,
+      imageQuality: 85,
+    );
+    if (picked != null) await notifier.set(picked.path);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final path = ref.watch(profilePhotoFileProvider).value;
+    return GestureDetector(
+      key: const Key('profilePhoto'),
+      onTap: () => _change(context, ref),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundImage: path == null ? null : FileImage(File(path)),
+            child: path == null ? const Icon(Icons.person_outline) : null,
+          ),
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: CircleAvatar(
+              radius: 10,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              child: Icon(Icons.camera_alt, size: 12, color: Theme.of(context).colorScheme.onPrimary),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

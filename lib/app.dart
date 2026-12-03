@@ -1,14 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'backend/sync_controller.dart';
 import 'data/providers.dart';
 import 'services/coach_controller.dart';
+import 'services/health_sync.dart';
 import 'services/notification_service.dart';
 import 'theme.dart';
 import 'widgets/keyboard_done_bar.dart';
 import 'screens/coach/coach_screen.dart';
 import 'screens/diary/diary_screen.dart';
+import 'screens/onboarding/terms_gate.dart';
 import 'screens/onboarding/welcome_screen.dart';
+import 'widgets/requires_registration.dart';
 import 'screens/progress/progress_screen.dart';
 import 'screens/library/library_screen.dart';
 import 'screens/settings/settings_screen.dart';
@@ -49,6 +53,9 @@ class FitnessApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final onboarded = ref.watch(onboardedProvider);
+    final termsAccepted = ref.watch(accountProvider.select((a) => a.hasTermsAccepted));
+    // Starts cloud sync (does nothing when the cloud isn't configured).
+    ref.watch(syncProvider.select((s) => s.enabled));
     return MaterialApp(
       title: 'Fitness App',
       debugShowCheckedModeBanner: false,
@@ -56,7 +63,11 @@ class FitnessApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ref.watch(themeModeProvider),
       builder: (context, child) => KeyboardDoneBar(child: child!),
-      home: onboarded ? const HomeShell() : const WelcomeScreen(),
+      home: !termsAccepted
+          ? const TermsGateScreen()
+          : onboarded
+          ? const HomeShell()
+          : const WelcomeScreen(),
       routes: {'/settings': (_) => const SettingsScreen()},
     );
   }
@@ -74,6 +85,9 @@ Future<void> syncCheckInReminder(WidgetRef ref) async {
   }
 }
 
+const signUpPromptKey = 'signup_nudge';
+const signUpPromptEvery = Duration(days: 3);
+
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -90,7 +104,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       syncCheckInReminder(ref);
       ref.read(coachControllerProvider).reviewPendingCheckIn();
+      ref.read(healthSyncProvider.notifier).run();
+      _maybePromptSignUp();
     });
+  }
+
+  /// Guests are reminded of what an account adds: once at the start, then
+  /// at most every 3 days.
+  Future<void> _maybePromptSignUp() async {
+    if (ref.read(accountProvider).isRegistered) return;
+    final store = ref.read(localStoreProvider);
+    final last = store.readObject(signUpPromptKey)?['at'] as String?;
+    if (last != null && DateTime.now().difference(DateTime.parse(last)) < signUpPromptEvery) return;
+    store.writeObject(signUpPromptKey, {'at': DateTime.now().toIso8601String()});
+    if (mounted) await showSignUpPrompt(context);
   }
 
   static const _pages = [DiaryScreen(), WorkoutsScreen(), ProgressScreen(), LibraryScreen(), CoachScreen()];

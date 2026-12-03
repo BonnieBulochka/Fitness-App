@@ -8,6 +8,7 @@ import '../models/workout.dart';
 import '../screens/workouts/exercise_library_screen.dart';
 import 'technique/dummy.dart';
 import 'technique/moves.dart';
+import 'technique/muscles.dart';
 
 /// Who demonstrates the exercises: the mannequin or Bonnie. Remembered.
 class BonnieDemoNotifier extends Notifier<bool> {
@@ -22,14 +23,19 @@ class BonnieDemoNotifier extends Notifier<bool> {
 
 final bonnieDemoProvider = NotifierProvider<BonnieDemoNotifier, bool>(BonnieDemoNotifier.new);
 
-/// A produced 360° clip shipped with the app, if there is one:
-/// `assets/technique/<exercise id>.mp4` (or that of the exercise it reuses).
-Future<String?> bundledTechniqueVideo(Exercise e) async {
+/// A produced 360° clip shipped with the app, if there is one, for the
+/// chosen demonstrator: `assets/technique/<id>_bonnie.mp4` or
+/// `<id>_athlete.mp4`, else `<id>.mp4`, else the other demonstrator's clip.
+/// `<id>` is the exercise or the one whose demo it reuses.
+Future<String?> bundledTechniqueVideo(Exercise e, {bool bonnie = false}) async {
   try {
     final assets = (await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets().toSet();
-    for (final id in {e.id, e.demoId}) {
-      final path = 'assets/technique/$id.mp4';
-      if (assets.contains(path)) return path;
+    final mine = bonnie ? 'bonnie' : 'athlete', other = bonnie ? 'athlete' : 'bonnie';
+    for (final suffix in ['_$mine', '', '_$other']) {
+      for (final id in {e.id, e.demoId}) {
+        final path = 'assets/technique/$id$suffix.mp4';
+        if (assets.contains(path)) return path;
+      }
     }
   } catch (_) {}
   return null;
@@ -112,16 +118,26 @@ class TechniqueView extends ConsumerWidget {
             ),
             padding: const EdgeInsets.all(8),
             child: FutureBuilder<String?>(
-              future: bundledTechniqueVideo(exercise),
+              key: ValueKey(bonnie),
+              future: bundledTechniqueVideo(exercise, bonnie: bonnie),
               builder: (context, snap) {
                 final asset = snap.data;
                 if (asset != null) return ExerciseVideo(asset: asset);
                 if (exercise.videoUrl != null) return ExerciseVideo(url: exercise.videoUrl!);
-                return DummyPlayer(key: ValueKey(exercise.id), move: moveFor(exercise.demoId) ?? idle, bonnie: bonnie);
+                return DummyPlayer(
+                  key: ValueKey(exercise.id),
+                  move: moveFor(exercise.demoId) ?? idle,
+                  bonnie: bonnie,
+                  muscles: musclesFor(exercise.id, exercise.demoId),
+                );
               },
             ),
           ),
         ),
+        if (musclesFor(exercise.id, exercise.demoId) case final m?) ...[
+          const SizedBox(height: 6),
+          MuscleLegend(targets: m),
+        ],
         if (showAvatarSwitch && exercise.videoUrl == null) ...[
           const SizedBox(height: 8),
           SegmentedButton<bool>(
@@ -188,4 +204,38 @@ class TechniqueButton extends StatelessWidget {
           label: const Text('Technique'),
           onPressed: () => openTechnique(context, exercise),
         );
+}
+
+/// "Working" key under the demo: red = main muscles, orange = helpers.
+class MuscleLegend extends StatelessWidget {
+  const MuscleLegend({super.key, required this.targets});
+  final MuscleTargets targets;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    Widget item(Color c, String label, Iterable<Muscle> ms) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: Text('$label ${ms.map((m) => m.label).join(', ')}', style: t.textTheme.labelMedium)),
+      ],
+    );
+    return Column(
+      key: const Key('muscleLegend'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        item(const Color(0xFFE0362C), 'Working:', targets.primary),
+        if (targets.secondary.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          item(const Color(0xFFF08A4B), 'Helping:', targets.secondary),
+        ],
+      ],
+    );
+  }
 }

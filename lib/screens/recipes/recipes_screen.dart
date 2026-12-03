@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../models/progress.dart';
-import '../../widgets/requires_registration.dart';
 import 'recipe_form_screen.dart';
 
 enum _RecipeFilter { featured, community, mine }
@@ -23,7 +22,6 @@ class _RecipesTabState extends ConsumerState<RecipesTab> {
   @override
   Widget build(BuildContext context) {
     final recipes = ref.watch(recipesProvider);
-    final canShare = ref.watch(accountProvider).isRegistered;
     final list = switch (_filter) {
       _RecipeFilter.featured => recipes.where((r) => r.official).toList(),
       _RecipeFilter.community =>
@@ -50,27 +48,24 @@ class _RecipesTabState extends ConsumerState<RecipesTab> {
                   ),
                 ),
               const Spacer(),
-              if (canShare)
-                IconButton.filledTonal(
-                  tooltip: 'New recipe',
-                  icon: const Icon(Icons.add),
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecipeFormScreen())),
-                ),
+              IconButton.filledTonal(
+                tooltip: 'New recipe',
+                icon: const Icon(Icons.add),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecipeFormScreen())),
+              ),
             ],
           ),
         ),
         Expanded(
-          child: _filter == _RecipeFilter.mine && !canShare
-              ? const RequiresRegistration(feature: 'your own recipes', child: SizedBox())
-              : _RecipeList(
-                  recipes: list,
-                  empty: switch (_filter) {
-                    _RecipeFilter.featured => 'No featured recipes yet.',
-                    _RecipeFilter.community => 'No community recipes yet. Share one!',
-                    _RecipeFilter.mine => 'Your private and shared recipes appear here.',
-                  },
-                ),
+          child: _RecipeList(
+            recipes: list,
+            empty: switch (_filter) {
+              _RecipeFilter.featured => 'No featured recipes yet.',
+              _RecipeFilter.community => 'No community recipes yet. Share one!',
+              _RecipeFilter.mine => 'Your private and shared recipes appear here.',
+            },
+          ),
         ),
       ],
     );

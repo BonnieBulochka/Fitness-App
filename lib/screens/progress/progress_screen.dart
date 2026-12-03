@@ -40,7 +40,11 @@ class ProgressScreen extends ConsumerWidget {
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CheckInFormScreen())),
             )
           : null,
-      body: const RequiresRegistration(feature: 'check-ins and progress tracking', child: _ProgressBody()),
+      body: const RequiresRegistration(
+        feature: 'check-ins and progress reports',
+        highlight: 'Weekly check-ins',
+        child: _ProgressBody(),
+      ),
     );
   }
 }

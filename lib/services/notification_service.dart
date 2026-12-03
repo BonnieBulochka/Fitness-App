@@ -10,6 +10,7 @@ class NotificationService {
 
   final _plugin = FlutterLocalNotificationsPlugin();
   static const _restId = 1001;
+  static const _restSoonId = 1002;
   static const _checkInId = 2001;
   static const _coachId = 3001;
   bool _ready = false;
@@ -53,6 +54,8 @@ class NotificationService {
 
   Future<void> _scheduleRestOver(Duration after, String nextUp) async {
     await init();
+    // Time-sensitive alerts also reach a paired Apple Watch when the phone
+    // is locked or in a pocket.
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         'rest_timer',
@@ -68,25 +71,35 @@ class NotificationService {
         interruptionLevel: InterruptionLevel.timeSensitive,
       ),
     );
-    final when = tz.TZDateTime.now(tz.UTC).add(after);
-    Future<void> schedule(AndroidScheduleMode mode) => _plugin.zonedSchedule(
-      id: _restId,
-      scheduledDate: when,
-      notificationDetails: details,
-      androidScheduleMode: mode,
-      title: 'Rest over 💪',
-      body: 'Next: $nextUp',
-    );
-    try {
-      await schedule(AndroidScheduleMode.exactAllowWhileIdle);
-    } catch (_) {
-      // Exact alarms not permitted on this Android device: fall back.
-      await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+    Future<void> at(int id, Duration delay, String title, String body) async {
+      final when = tz.TZDateTime.now(tz.UTC).add(delay);
+      Future<void> schedule(AndroidScheduleMode mode) => _plugin.zonedSchedule(
+        id: id,
+        scheduledDate: when,
+        notificationDetails: details,
+        androidScheduleMode: mode,
+        title: title,
+        body: body,
+      );
+      try {
+        await schedule(AndroidScheduleMode.exactAllowWhileIdle);
+      } catch (_) {
+        // Exact alarms not permitted on this Android device: fall back.
+        await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+      }
     }
+
+    await _plugin.cancel(id: _restSoonId);
+    if (after > const Duration(seconds: 6)) {
+      await at(_restSoonId, after - const Duration(seconds: 3), '3… 2… 1…', 'Get ready: $nextUp');
+    }
+    await at(_restId, after, 'Go! Rest is over 💪', 'Next: $nextUp');
   }
 
   Future<void> cancelRest() => _guard(() async {
-    if (_ready) await _plugin.cancel(id: _restId);
+    if (!_ready) return;
+    await _plugin.cancel(id: _restId);
+    await _plugin.cancel(id: _restSoonId);
   });
 
   static const _remindersDetails = NotificationDetails(

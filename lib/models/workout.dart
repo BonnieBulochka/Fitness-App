@@ -136,6 +136,9 @@ class WorkoutLog {
   final List<SetLog> sets;
   final int durationMinutes;
 
+  /// Exact length of the workout (newer logs only).
+  final int? durationSeconds;
+
   const WorkoutLog({
     required this.id,
     required this.routineId,
@@ -143,6 +146,7 @@ class WorkoutLog {
     required this.date,
     required this.sets,
     this.durationMinutes = 0,
+    this.durationSeconds,
   });
 
   Map<String, dynamic> toJson() => {
@@ -152,6 +156,7 @@ class WorkoutLog {
     'date': date.toIso8601String(),
     'sets': sets.map((s) => s.toJson()).toList(),
     'durationMinutes': durationMinutes,
+    if (durationSeconds != null) 'durationSeconds': durationSeconds,
   };
 
   factory WorkoutLog.fromJson(Map<String, dynamic> j) => WorkoutLog(
@@ -161,6 +166,7 @@ class WorkoutLog {
     date: DateTime.parse(j['date'] as String),
     sets: (j['sets'] as List).map((e) => SetLog.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
     durationMinutes: j['durationMinutes'] as int? ?? 0,
+    durationSeconds: j['durationSeconds'] as int?,
   );
 }
 

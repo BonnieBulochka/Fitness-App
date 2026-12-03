@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../backend/backend.dart';
+import 'email_code_screen.dart';
+import '../../backend/sync_controller.dart';
 import '../../data/providers.dart';
 import '../../services/social_auth.dart';
 import 'consent.dart';
@@ -19,7 +22,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
-  final _password = TextEditingController();
   SocialIdentity? _social;
   final SocialAuth _auth = MockSocialAuth();
 
@@ -39,16 +41,47 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   void dispose() {
     _name.dispose();
     _email.dispose();
-    _password.dispose();
     _choices.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    if (!_form.currentState!.validate() || !_choices.complete) return;
-    ref
-        .read(accountProvider.notifier)
-        .register(email: _email.text.trim(), name: _name.text.trim(), consent: _choices.toRecord());
+  bool _busy = false;
+
+  /// With the cloud on, Apple and Google wait for their developer setup
+  /// (the demo sheet would create an account that can't sync).
+  bool get _socialSoon => ref.read(syncProvider).enabled;
+
+  Future<void> _submit() async {
+    if (_busy || !_form.currentState!.validate() || !_choices.complete) return;
+    final email = _email.text.trim().toLowerCase(), name = _name.text.trim();
+    // With the cloud connected, the email is proven with a one-time code
+    // (no passwords). Apple / Google sign-in stays on this phone for now.
+    if (ref.read(syncProvider).enabled && _social == null) {
+      final sync = ref.read(syncProvider.notifier);
+      setState(() => _busy = true);
+      try {
+        await sync.sendCode(email, name: name);
+      } on BackendException catch (e) {
+        if (mounted) {
+          setState(() => _busy = false);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        }
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final ok = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => EmailCodeScreen(
+            email: email,
+            resend: () => sync.sendCode(email, name: name),
+            verify: (code) => sync.verifyCode(email, code),
+          ),
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    ref.read(accountProvider.notifier).register(email: email, name: name, consent: _choices.toRecord());
     // Straight into the questionnaire; the caller already sees success.
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const QuestionnaireScreen()), result: true);
   }
@@ -67,8 +100,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 key: const Key('signInApple'),
                 style: FilledButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white),
                 icon: const Icon(Icons.apple),
-                label: const Text('Continue with Apple'),
-                onPressed: () => _signInWith(SocialProvider.apple),
+                label: Text(_socialSoon ? 'Continue with Apple · coming soon' : 'Continue with Apple'),
+                onPressed: _socialSoon ? null : () => _signInWith(SocialProvider.apple),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -82,8 +115,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   'G',
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF4285F4)),
                 ),
-                label: const Text('Continue with Google'),
-                onPressed: () => _signInWith(SocialProvider.google),
+                label: Text(_socialSoon ? 'Continue with Google · coming soon' : 'Continue with Google'),
+                onPressed: _socialSoon ? null : () => _signInWith(SocialProvider.google),
               ),
               const SizedBox(height: 16),
               Row(
@@ -118,13 +151,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               validator: (v) =>
                   v != null && RegExp(r'^\S+@\S+\.\S+$').hasMatch(v.trim()) ? null : 'Enter a valid email',
             ),
-            if (_social == null)
-              TextFormField(
-                controller: _password,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
-                validator: (v) => v != null && v.length >= 8 ? null : 'At least 8 characters',
-              ),
             const SizedBox(height: 24),
             ConsentSection(choices: _choices),
             const SizedBox(height: 16),
@@ -132,8 +158,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               listenable: _choices,
               builder: (context, _) => FilledButton(
                 key: const Key('registerButton'),
-                onPressed: _choices.complete ? _submit : null,
-                child: const Text('Create account'),
+                onPressed: _choices.complete && !_busy ? _submit : null,
+                child: _busy
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Create account'),
               ),
             ),
             ListenableBuilder(

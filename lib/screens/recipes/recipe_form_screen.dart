@@ -117,16 +117,18 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
             Row(children: [num(_carbs, 'Carbs g'), const SizedBox(width: 8), num(_fat, 'Fat g')]),
             const SizedBox(height: 16),
             SegmentedButton<RecipeVisibility>(
-              segments: const [
-                ButtonSegment(
+              segments: [
+                const ButtonSegment(
                   value: RecipeVisibility.private,
                   icon: Icon(Icons.lock_outline),
                   label: Text('Only me'),
                 ),
                 ButtonSegment(
                   value: RecipeVisibility.community,
-                  icon: Icon(Icons.public),
-                  label: Text('Community'),
+                  icon: const Icon(Icons.public),
+                  label: const Text('Community'),
+                  // Sharing with others needs an account.
+                  enabled: ref.watch(accountProvider).isRegistered,
                 ),
               ],
               selected: {_visibility},
@@ -136,7 +138,9 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
             Text(
               _visibility == RecipeVisibility.community
                   ? 'Shared recipes are visible to all users and can be reported.'
-                  : 'Only you can see this recipe.',
+                  : ref.watch(accountProvider).isRegistered
+                  ? 'Only you can see this recipe.'
+                  : 'Only you can see this recipe. Create a free account to share recipes with the community.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

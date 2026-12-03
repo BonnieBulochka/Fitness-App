@@ -91,10 +91,15 @@ class ConsentRecord {
     this.marketing = false,
   });
 
-  /// Everything that is mandatory to use the app is granted for the current
-  /// document versions.
-  bool get isCurrent =>
-      healthData && photos && termsVersion == currentTermsVersion && privacyVersion == currentPrivacyVersion;
+  /// The current Terms and Privacy Notice were accepted.
+  bool get termsCurrent => termsVersion == currentTermsVersion && privacyVersion == currentPrivacyVersion;
+
+  /// Enough to log food, workouts and activity (guests included).
+  bool get dataOk => termsCurrent && healthData;
+
+  /// Everything that is mandatory for an account (check-ins with photos)
+  /// is granted for the current document versions.
+  bool get isCurrent => dataOk && photos;
 
   bool granted(ConsentPurpose p) => switch (p) {
     ConsentPurpose.terms || ConsentPurpose.privacy => true,
@@ -149,12 +154,21 @@ class Account {
 
   bool get isRegistered => email != null;
 
-  /// Check-ins and tracking need registration plus current terms accepted.
-  bool get canTrack => isRegistered && hasDataConsent;
+  /// Check-ins, reports and the AI features need a free account plus every
+  /// mandatory consent (photos included).
+  bool get canTrack => isRegistered && (consent?.isCurrent ?? false);
 
-  /// Mandatory data-processing consent is in place (guests can give it too,
-  /// the first time they enter personal data).
-  bool get hasDataConsent => consent?.isCurrent ?? false;
+  /// The current Terms and Privacy Notice were accepted (asked on first launch,
+  /// guests included).
+  bool get hasTermsAccepted => consent?.termsCurrent ?? false;
+
+  /// Consent to process personal and health data is in place, so food,
+  /// workouts and activity can be logged (guests can give it too, the first
+  /// time they enter personal data).
+  bool get hasDataConsent => consent?.dataOk ?? false;
+
+  /// Photos may be stored (profile picture, check-ins, meal scans).
+  bool get hasPhotoConsent => (consent?.termsCurrent ?? false) && consent!.photos;
 
   Map<String, dynamic> toJson() => {
     'email': email,
@@ -166,9 +180,7 @@ class Account {
   factory Account.fromJson(Map<String, dynamic> j) => Account(
     email: j['email'] as String?,
     displayName: j['displayName'] as String?,
-    consent: j['consent'] == null
-        ? null
-        : ConsentRecord.fromJson(Map<String, dynamic>.from(j['consent'] as Map)),
+    consent: j['consent'] == null ? null : ConsentRecord.fromJson(Map<String, dynamic>.from(j['consent'] as Map)),
     premium: j['premium'] as bool? ?? false,
   );
 }

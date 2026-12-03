@@ -535,7 +535,7 @@ const _coreExercises = <Exercise>[
   ),
   Exercise(
     id: 'ex_back_ext',
-    name: 'Back extension',
+    name: 'Back extension (hyperextension)',
     muscleGroup: 'Back',
     equipment: 'Bodyweight',
     instructions: 'Hips on the pad, hinge down with a neutral spine and come up until the body is in a straight line.',

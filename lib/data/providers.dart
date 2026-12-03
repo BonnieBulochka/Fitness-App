@@ -7,9 +7,11 @@ import '../models/coach.dart';
 import '../models/food.dart';
 import '../models/profile.dart';
 import '../models/progress.dart';
+import '../models/trainer.dart';
 import '../models/workout.dart';
 import 'local_store.dart';
 import 'seed_data.dart';
+import 'trainer_seed.dart';
 
 /// Overridden in main() with the real instance.
 final localStoreProvider = Provider<LocalStore>((ref) => throw UnimplementedError());
@@ -49,6 +51,23 @@ abstract class PersistedList<T> extends Notifier<List<T>> {
     state = state.where((e) => idOf(e) != id).toList();
     _save();
   }
+
+  /// Puts a new item at [index] (clamped).
+  void insertAt(int index, T item) {
+    state = [...state]..insert(index.clamp(0, state.length), item);
+    _save();
+  }
+
+  /// Moves the item with [id] by [delta] places.
+  void move(String id, int delta) {
+    final i = state.indexWhere((e) => idOf(e) == id);
+    final j = i + delta;
+    if (i < 0 || j < 0 || j >= state.length) return;
+    final list = [...state];
+    list.insert(j, list.removeAt(i));
+    state = list;
+    _save();
+  }
 }
 
 // ---------------------------------------------------------------- account
@@ -79,23 +98,54 @@ class AccountNotifier extends Notifier<Account> {
     _set(Account(email: email, displayName: name, consent: consent, premium: state.premium));
   }
 
+  /// Signed in to a cloud account that has no data yet: this phone's
+  /// account becomes it. Consent already given here is kept; otherwise it is
+  /// asked the first time personal data is entered.
+  void adoptSignedIn({required String email, String? name}) => _set(
+    Account(email: email, displayName: name ?? state.displayName, consent: state.consent, premium: state.premium),
+  );
+
   void updateConsent(ConsentRecord consent, {String source = 'settings'}) {
     _logConsent(state.consent, consent, source, state.email);
     _set(Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium));
   }
 
+  /// First launch: the Terms and the Privacy Notice are accepted (guests
+  /// too). Data and photo consents are asked when they are first needed.
+  void acceptTerms({String source = 'first launch'}) {
+    final before = state.consent;
+    final after = ConsentRecord(
+      termsVersion: termsVersion,
+      privacyVersion: privacyVersion,
+      acceptedAt: DateTime.now().toUtc(),
+      healthData: before?.healthData ?? false,
+      photos: before?.photos ?? false,
+      aiProcessing: before?.aiProcessing ?? false,
+      marketing: before?.marketing ?? false,
+    );
+    _logConsent(before, after, source, state.email, only: {ConsentPurpose.terms, ConsentPurpose.privacy});
+    _set(Account(email: state.email, displayName: state.displayName, consent: after, premium: state.premium));
+  }
+
   /// Appends one log line per purpose whose answer (or document version)
   /// changed. Terms and privacy are logged on every (re)acceptance.
-  void _logConsent(ConsentRecord? before, ConsentRecord after, String source, String? subject) {
+  void _logConsent(
+    ConsentRecord? before,
+    ConsentRecord after,
+    String source,
+    String? subject, {
+    Set<ConsentPurpose>? only,
+  }) {
     final log = ref.read(consentLogProvider.notifier);
     final at = DateTime.now().toUtc();
     for (final p in ConsentPurpose.values) {
+      if (only != null && !only.contains(p)) continue;
       final version = p == ConsentPurpose.terms ? after.termsVersion : after.privacyVersion;
       final docChanged =
           before == null || before.termsVersion != after.termsVersion || before.privacyVersion != after.privacyVersion;
       final changed = before == null || before.granted(p) != after.granted(p);
       final isDoc = p == ConsentPurpose.terms || p == ConsentPurpose.privacy;
-      if (isDoc ? !(docChanged || source == 'registration') : !(changed || docChanged)) continue;
+      if (isDoc ? !(docChanged || source == 'registration' || only != null) : !(changed || docChanged)) continue;
       log.append(
         ConsentLogEntry(
           id: newId('consent'),
@@ -115,7 +165,11 @@ class AccountNotifier extends Notifier<Account> {
       _set(Account(email: state.email, displayName: state.displayName, consent: state.consent, premium: value));
 
   /// GDPR erasure + Apple's in-app account deletion requirement.
-  Future<void> deleteAccountAndData() async {
+  ///
+  /// [beforeWipe] runs after the withdrawals are logged and before local
+  /// data is cleared: the cloud uses it to send them and delete the account
+  /// on the server. If it throws, nothing local is deleted.
+  Future<void> deleteAccountAndData({Future<void> Function()? beforeWipe}) async {
     // The consent log is kept as proof of what was agreed (GDPR Art. 7(1),
     // 17(3)(e)), ending with the withdrawal of every consent.
     final c = state.consent;
@@ -138,10 +192,18 @@ class AccountNotifier extends Notifier<Account> {
             );
       }
     }
+    await beforeWipe?.call();
     final log = ref.read(consentLogProvider).map((e) => e.toJson()).toList();
     await ref.read(localStoreProvider).clearAll();
     await ref.read(localStoreProvider).writeList(ConsentLogNotifier.key, log);
+    reloadAll();
+  }
+
+  /// Re-reads every piece of user data from the local store (after sync
+  /// brought new copies, or after signing out).
+  void reloadAll() {
     ref.invalidateSelf();
+    ref.invalidate(consentLogProvider);
     ref.invalidate(foodLibraryProvider);
     ref.invalidate(mealSlotsProvider);
     ref.invalidate(diaryProvider);
@@ -666,4 +728,50 @@ class SupportMessagesNotifier extends PersistedList<CoachMessage> {
 
 final supportMessagesProvider = NotifierProvider<SupportMessagesNotifier, List<CoachMessage>>(
   SupportMessagesNotifier.new,
+);
+
+// ---------------------------------------------------------------- coaches
+
+class TrainersNotifier extends PersistedList<TrainerProfile> {
+  @override
+  String get storageKey => 'trainers';
+  @override
+  List<TrainerProfile> get initial => sampleTrainers;
+  @override
+  TrainerProfile fromJson(Map<String, dynamic> json) => TrainerProfile.fromJson(json);
+  @override
+  Map<String, dynamic> toJson(TrainerProfile item) => item.toJson();
+  @override
+  String idOf(TrainerProfile item) => item.id;
+
+  TrainerProfile? get mine => state.where((t) => t.mine).firstOrNull;
+
+  void addPost(TrainerProfile t, String text) => upsert(
+    t.copyWith(
+      posts: [
+        TrainerPost(id: 'post_${DateTime.now().microsecondsSinceEpoch}', at: DateTime.now().toUtc(), text: text),
+        ...t.posts,
+      ],
+    ),
+  );
+
+  void removePost(TrainerProfile t, String postId) =>
+      upsert(t.copyWith(posts: t.posts.where((p) => p.id != postId).toList()));
+}
+
+final trainersProvider = NotifierProvider<TrainersNotifier, List<TrainerProfile>>(TrainersNotifier.new);
+
+class CoachingRequestsNotifier extends PersistedList<CoachingRequest> {
+  @override
+  String get storageKey => 'coaching_requests';
+  @override
+  CoachingRequest fromJson(Map<String, dynamic> json) => CoachingRequest.fromJson(json);
+  @override
+  Map<String, dynamic> toJson(CoachingRequest item) => item.toJson();
+  @override
+  String idOf(CoachingRequest item) => item.id;
+}
+
+final coachingRequestsProvider = NotifierProvider<CoachingRequestsNotifier, List<CoachingRequest>>(
+  CoachingRequestsNotifier.new,
 );

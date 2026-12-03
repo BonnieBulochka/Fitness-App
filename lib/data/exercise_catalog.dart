@@ -125,7 +125,6 @@ const extraExercises = <Exercise>[
     name: 'Hack squat (machine)',
     muscleGroup: 'Legs',
     equipment: 'Machine',
-    demoAs: 'ex_squat',
     instructions:
         'Back and hips flat on the pad, shoulders under the pads. Unlock, lower until the thighs are at least '
         'parallel to the platform, then press through the whole foot without locking the knees.',
@@ -141,7 +140,6 @@ const extraExercises = <Exercise>[
     name: 'Leg press (45°)',
     muscleGroup: 'Legs',
     equipment: 'Machine',
-    demoAs: 'ex_squat',
     instructions:
         'Lower back pressed into the seat the whole time. Lower the sled until the knees are about 90° or as deep '
         'as you can without the hips lifting, then press up without locking out.',
@@ -175,7 +173,6 @@ const extraExercises = <Exercise>[
     name: 'Sumo squat (dumbbell)',
     muscleGroup: 'Glutes',
     equipment: 'Dumbbell',
-    demoAs: 'ex_goblet_squat',
     instructions: 'Wide stance, toes out 30–45°, hold one dumbbell between the legs. Sit down, knees follow the toes.',
     variations: ['Standing on two plates lets the weight go lower: more stretch for glutes and adductors.'],
   ),
@@ -184,7 +181,6 @@ const extraExercises = <Exercise>[
     name: 'Leg extension',
     muscleGroup: 'Legs',
     equipment: 'Machine',
-    demoAs: 'ex_squat',
     instructions: 'Knees in line with the machine\'s pivot. Straighten the legs, squeeze 1 s, lower slowly.',
     variations: [
       'Lean the seat back / recline: more rectus femoris (front of the thigh).',
@@ -230,7 +226,6 @@ const extraExercises = <Exercise>[
     name: 'Standing calf raise',
     muscleGroup: 'Legs',
     equipment: 'Machine',
-    demoAs: 'ex_squat',
     instructions: 'Balls of the feet on the edge. Lower the heels fully (2 s stretch), rise as high as possible.',
     variations: [
       'Straight knees: gastrocnemius. Seated (bent knees): soleus.',
@@ -242,7 +237,6 @@ const extraExercises = <Exercise>[
     name: 'Hip adduction machine',
     muscleGroup: 'Legs',
     equipment: 'Machine',
-    demoAs: 'ex_abduction',
     instructions: 'Start with the legs wide, squeeze them together, return slowly.',
   ),
   // ---------------------------------------------------------- hamstrings
@@ -274,7 +268,6 @@ const extraExercises = <Exercise>[
     name: 'Conventional deadlift',
     muscleGroup: 'Hamstrings',
     equipment: 'Barbell',
-    demoAs: 'ex_rdl',
     instructions:
         'Bar over mid-foot, hips higher than knees, chest up, lats tight. Push the floor away and stand tall; '
         'lower the bar along the legs.',
@@ -285,7 +278,6 @@ const extraExercises = <Exercise>[
     name: 'Sumo deadlift',
     muscleGroup: 'Glutes',
     equipment: 'Barbell',
-    demoAs: 'ex_rdl',
     instructions: 'Wide stance, toes out, hands inside the knees. Push the knees out and stand up.',
   ),
   Exercise(
@@ -293,7 +285,6 @@ const extraExercises = <Exercise>[
     name: 'Good morning',
     muscleGroup: 'Hamstrings',
     equipment: 'Barbell',
-    demoAs: 'ex_rdl',
     instructions: 'Bar on the upper back, soft knees, hinge forward with a flat back until the hamstrings stretch.',
   ),
   Exercise(
@@ -301,7 +292,6 @@ const extraExercises = <Exercise>[
     name: 'Lying leg curl',
     muscleGroup: 'Hamstrings',
     equipment: 'Machine',
-    demoAs: 'ex_glute_bridge',
     instructions: 'Hips pressed into the pad. Curl the heels to the glutes, lower slowly for 3 s.',
     variations: [
       'Toes pointed (plantar flexed): more hamstrings, less calves.',
@@ -313,7 +303,6 @@ const extraExercises = <Exercise>[
     name: 'Seated leg curl',
     muscleGroup: 'Hamstrings',
     equipment: 'Machine',
-    demoAs: 'ex_glute_bridge',
     instructions: 'Lean the torso forward slightly for a bigger stretch. Curl, squeeze, lower slowly.',
     variations: ['Seated curls train the hamstrings in a longer position than lying curls – great for growth.'],
   ),
@@ -322,7 +311,6 @@ const extraExercises = <Exercise>[
     name: 'Nordic hamstring curl',
     muscleGroup: 'Hamstrings',
     equipment: 'Bodyweight',
-    demoAs: 'ex_glute_bridge',
     instructions: 'Kneel with the ankles anchored. Lower the body forward as slowly as possible, catch with the hands.',
   ),
   // -------------------------------------------------------------- glutes
@@ -357,7 +345,6 @@ const extraExercises = <Exercise>[
     name: 'Frog pump',
     muscleGroup: 'Glutes',
     equipment: 'Bodyweight',
-    demoAs: 'ex_glute_bridge',
     instructions: 'Soles of the feet together, knees out. Bridge up squeezing the glutes hard, high reps.',
   ),
   Exercise(
@@ -381,7 +368,6 @@ const extraExercises = <Exercise>[
     name: 'Donkey kick',
     muscleGroup: 'Glutes',
     equipment: 'Bodyweight',
-    demoAs: 'ex_bird_dog',
     instructions: 'On all fours, knee bent 90°, press the heel up to the ceiling without arching the back.',
   ),
   Exercise(
@@ -389,7 +375,6 @@ const extraExercises = <Exercise>[
     name: 'Fire hydrant',
     muscleGroup: 'Glutes',
     equipment: 'Band',
-    demoAs: 'ex_bird_dog',
     instructions: 'On all fours, lift the bent knee out to the side, keeping the hips level.',
   ),
   Exercise(
@@ -397,7 +382,6 @@ const extraExercises = <Exercise>[
     name: 'Banded lateral walk',
     muscleGroup: 'Glutes',
     equipment: 'Band',
-    demoAs: 'ex_abduction',
     instructions: 'Band above the knees or at the ankles, half squat, step sideways keeping tension.',
   ),
   Exercise(
@@ -405,7 +389,6 @@ const extraExercises = <Exercise>[
     name: 'Standing cable hip abduction',
     muscleGroup: 'Glutes',
     equipment: 'Cable',
-    demoAs: 'ex_abduction',
     instructions: 'Ankle cuff on the outer leg, lift the leg out to the side without leaning.',
   ),
   Exercise(
@@ -413,7 +396,6 @@ const extraExercises = <Exercise>[
     name: 'Cable pull-through',
     muscleGroup: 'Glutes',
     equipment: 'Cable',
-    demoAs: 'ex_rdl',
     instructions: 'Facing away from a low cable with a rope between the legs, hinge back, then drive the hips forward.',
   ),
   Exercise(
@@ -421,7 +403,6 @@ const extraExercises = <Exercise>[
     name: 'Reverse hyperextension',
     muscleGroup: 'Glutes',
     equipment: 'Machine',
-    demoAs: 'ex_back_ext',
     instructions: 'Torso on the bench, legs hanging. Lift the legs to hip height by squeezing the glutes.',
   ),
   // ---------------------------------------------------------------- back
@@ -430,7 +411,6 @@ const extraExercises = <Exercise>[
     name: 'Pull-up',
     muscleGroup: 'Back',
     equipment: 'Bodyweight',
-    demoAs: 'ex_lat_pulldown',
     instructions: 'Hang with straight arms, pull the chest towards the bar by driving the elbows down.',
     variations: ['Use a band or the assisted machine until you can do 5 clean reps.'],
   ),
@@ -439,7 +419,7 @@ const extraExercises = <Exercise>[
     name: 'Assisted pull-up (machine)',
     muscleGroup: 'Back',
     equipment: 'Machine',
-    demoAs: 'ex_lat_pulldown',
+    demoAs: 'ex_pullup',
     instructions: 'Knees on the pad. More counterweight = easier. Full hang at the bottom.',
   ),
   Exercise(
@@ -472,7 +452,6 @@ const extraExercises = <Exercise>[
     name: 'Barbell bent-over row',
     muscleGroup: 'Back',
     equipment: 'Barbell',
-    demoAs: 'ex_row',
     instructions: 'Hinge to about 45°, flat back, pull the bar to the belly button.',
   ),
   Exercise(
@@ -480,7 +459,7 @@ const extraExercises = <Exercise>[
     name: 'Chest-supported row',
     muscleGroup: 'Back',
     equipment: 'Machine',
-    demoAs: 'ex_cable_row',
+    demoAs: 'ex_seated_row_machine',
     instructions: 'Chest on the pad, pull the handles back squeezing the shoulder blades together.',
   ),
   Exercise(
@@ -488,7 +467,7 @@ const extraExercises = <Exercise>[
     name: 'T-bar row',
     muscleGroup: 'Back',
     equipment: 'Machine',
-    demoAs: 'ex_row',
+    demoAs: 'ex_barbell_row',
     instructions: 'Hinge, flat back, pull the handle to the lower chest.',
   ),
   Exercise(
@@ -496,7 +475,6 @@ const extraExercises = <Exercise>[
     name: 'Dumbbell pullover',
     muscleGroup: 'Back',
     equipment: 'Dumbbell',
-    demoAs: 'ex_straight_arm',
     instructions:
         'Lying across a bench, lower the dumbbell behind the head with soft elbows, pull back over the chest.',
   ),
@@ -505,7 +483,6 @@ const extraExercises = <Exercise>[
     name: 'Dumbbell shrug',
     muscleGroup: 'Back',
     equipment: 'Dumbbell',
-    demoAs: 'ex_curl',
     instructions: 'Lift the shoulders straight up towards the ears, hold 1 s, lower slowly.',
   ),
   // ------------------------------------------------------------ shoulders
@@ -522,7 +499,6 @@ const extraExercises = <Exercise>[
     name: 'Machine shoulder press',
     muscleGroup: 'Shoulders',
     equipment: 'Machine',
-    demoAs: 'ex_ohp',
     instructions: 'Handles at shoulder height, press up without locking out, lower under control.',
   ),
   Exercise(
@@ -554,15 +530,13 @@ const extraExercises = <Exercise>[
     name: 'Front raise',
     muscleGroup: 'Shoulders',
     equipment: 'Dumbbell',
-    demoAs: 'ex_lateral_raise',
     instructions: 'Raise the dumbbells in front to shoulder height, thumbs slightly up.',
   ),
   Exercise(
     id: 'ex_rear_delt_fly',
-    name: 'Rear delt fly (reverse pec deck)',
+    name: 'Reverse fly machine (rear delts)',
     muscleGroup: 'Shoulders',
     equipment: 'Machine',
-    demoAs: 'ex_band_pull_apart',
     instructions: 'Chest on the pad, arms slightly bent, open the arms wide leading with the elbows.',
   ),
   Exercise(
@@ -570,7 +544,6 @@ const extraExercises = <Exercise>[
     name: 'Bent-over rear delt raise',
     muscleGroup: 'Shoulders',
     equipment: 'Dumbbell',
-    demoAs: 'ex_band_pull_apart',
     instructions: 'Hinge forward, raise the dumbbells out to the sides with soft elbows.',
   ),
   Exercise(
@@ -578,7 +551,6 @@ const extraExercises = <Exercise>[
     name: 'Cable upright row',
     muscleGroup: 'Shoulders',
     equipment: 'Cable',
-    demoAs: 'ex_curl',
     instructions: 'Wide grip, lead with the elbows up to chest height. Stop if the shoulders pinch.',
   ),
   // ---------------------------------------------------------------- chest
@@ -595,7 +567,6 @@ const extraExercises = <Exercise>[
     name: 'Incline dumbbell press',
     muscleGroup: 'Chest',
     equipment: 'Dumbbell',
-    demoAs: 'ex_bench',
     instructions: 'Bench at 30°. Lower to the upper chest, press up.',
     variations: ['30° incline: more upper chest. Higher than 45° turns it into a shoulder press.'],
   ),
@@ -604,7 +575,6 @@ const extraExercises = <Exercise>[
     name: 'Chest press (machine)',
     muscleGroup: 'Chest',
     equipment: 'Machine',
-    demoAs: 'ex_bench',
     instructions: 'Handles at mid-chest height, press forward, return slowly to a stretch.',
   ),
   Exercise(
@@ -612,7 +582,6 @@ const extraExercises = <Exercise>[
     name: 'Pec deck / machine fly',
     muscleGroup: 'Chest',
     equipment: 'Machine',
-    demoAs: 'ex_band_pull_apart',
     instructions: 'Slight bend in the elbows, bring the handles together in front of the chest, open slowly.',
   ),
   Exercise(
@@ -620,7 +589,6 @@ const extraExercises = <Exercise>[
     name: 'Cable fly',
     muscleGroup: 'Chest',
     equipment: 'Cable',
-    demoAs: 'ex_band_pull_apart',
     instructions: 'Step forward, arms wide, hug the handles together in front of the chest.',
     variations: ['High to low: lower chest. Low to high: upper chest.'],
   ),
@@ -629,7 +597,6 @@ const extraExercises = <Exercise>[
     name: 'Knee push-up',
     muscleGroup: 'Chest',
     equipment: 'Bodyweight',
-    demoAs: 'ex_pushup',
     instructions: 'Knees on the floor, straight line from knees to head, lower the chest to the floor.',
   ),
   Exercise(
@@ -637,7 +604,6 @@ const extraExercises = <Exercise>[
     name: 'Bench dip',
     muscleGroup: 'Arms',
     equipment: 'Bodyweight',
-    demoAs: 'ex_triceps',
     instructions: 'Hands on a bench behind you, lower until the elbows are 90°, press up.',
   ),
   // ----------------------------------------------------------------- arms
@@ -662,7 +628,7 @@ const extraExercises = <Exercise>[
     name: 'EZ-bar curl',
     muscleGroup: 'Arms',
     equipment: 'Barbell',
-    demoAs: 'ex_curl',
+    demoAs: 'ex_barbell_curl',
     instructions: 'Grip the angled part of the bar, elbows still, curl to the shoulders.',
   ),
   Exercise(
@@ -670,7 +636,6 @@ const extraExercises = <Exercise>[
     name: 'Overhead triceps extension',
     muscleGroup: 'Arms',
     equipment: 'Cable',
-    demoAs: 'ex_triceps',
     instructions: 'Facing away from the cable, elbows by the head, straighten the arms overhead.',
   ),
   Exercise(
@@ -678,7 +643,6 @@ const extraExercises = <Exercise>[
     name: 'Skull crusher',
     muscleGroup: 'Arms',
     equipment: 'Barbell',
-    demoAs: 'ex_triceps',
     instructions: 'Lying on a bench, lower the bar towards the forehead by bending the elbows only.',
   ),
   Exercise(
@@ -686,8 +650,59 @@ const extraExercises = <Exercise>[
     name: 'Triceps kickback',
     muscleGroup: 'Arms',
     equipment: 'Dumbbell',
-    demoAs: 'ex_triceps',
     instructions: 'Hinge forward, upper arm by the side, straighten the elbow, squeeze.',
+  ),
+  Exercise(
+    id: 'ex_lateral_lunge',
+    name: 'Lateral lunge',
+    muscleGroup: 'Legs',
+    equipment: 'Bodyweight',
+    instructions:
+        'Wide stance, toes forward. Shift the hips back and to one side, bending that knee while the other leg '
+        'stays straight. Push back to the middle through the bent leg\'s heel.',
+    variations: [
+      'Sit the hips further back: more glutes. Torso upright: more quads and adductors.',
+      'Holding a dumbbell at the chest makes it harder.',
+    ],
+  ),
+  Exercise(
+    id: 'ex_standing_abduction',
+    name: 'Standing hip abduction machine (booty builder)',
+    muscleGroup: 'Glutes',
+    equipment: 'Machine',
+    demoAs: 'ex_cable_abduction',
+    instructions:
+        'Stand side-on in the machine, pad on the outside of the working leg. Hold the handles, keep the torso '
+        'still and push the leg out to the side, pause, return slowly.',
+    variations: ['Lean the torso slightly towards the machine and point the toes forward: more glute medius.'],
+  ),
+  Exercise(
+    id: 'ex_high_row',
+    name: 'High row machine',
+    muscleGroup: 'Back',
+    equipment: 'Machine',
+    instructions:
+        'Sit with the thighs under the pad. Pull the handles down and back towards the shoulders, elbows down '
+        'and back, squeeze the shoulder blades, return slowly.',
+    variations: ['Neutral handles: more lats. Wide overhand: more upper back.'],
+  ),
+  Exercise(
+    id: 'ex_seated_row_machine',
+    name: 'Seated row machine',
+    muscleGroup: 'Back',
+    equipment: 'Machine',
+    instructions:
+        'Chest against the pad, reach forward. Pull the handles to the lower ribs, elbows back, squeeze the '
+        'shoulder blades together, return slowly without leaving the pad.',
+    variations: ['Elbows close: more lats. Elbows out: more upper back and rear delts.'],
+  ),
+  Exercise(
+    id: 'ex_barbell_curl',
+    name: 'Biceps bar curl (barbell)',
+    muscleGroup: 'Arms',
+    equipment: 'Barbell',
+    instructions: 'Shoulder-width underhand grip, elbows by the sides. Curl without swinging, lower slowly.',
+    variations: ['Narrow grip: more long head. Wide grip: more short head.', 'EZ bar is easier on the wrists.'],
   ),
   // ----------------------------------------------------------------- core
   Exercise(
@@ -695,7 +710,6 @@ const extraExercises = <Exercise>[
     name: 'Crunch',
     muscleGroup: 'Core',
     equipment: 'Bodyweight',
-    demoAs: 'ex_dead_bug',
     instructions: 'Lower back on the floor, curl the ribs towards the hips, lower slowly.',
   ),
   Exercise(
@@ -703,23 +717,78 @@ const extraExercises = <Exercise>[
     name: 'Cable crunch',
     muscleGroup: 'Core',
     equipment: 'Cable',
-    demoAs: 'ex_cat_cow',
     instructions: 'Kneel, rope by the head, crunch the ribs down towards the hips – the hips stay still.',
   ),
   Exercise(
     id: 'ex_hanging_leg_raise',
+    name: 'Hanging leg raise',
+    muscleGroup: 'Core',
+    equipment: 'Bodyweight',
+    instructions:
+        'Hang from a bar, shoulders active. Keep the legs straight and raise them to hip height (or higher) by '
+        'tilting the pelvis, then lower slowly without swinging.',
+    variations: [
+      'Bent knees (knee raise): easier, start here.',
+      'Straight legs to 90°: harder, more lower abs and hip flexors.',
+      'Toes to the bar: hardest, needs a strong grip and lats.',
+    ],
+  ),
+  Exercise(
+    id: 'ex_hanging_knee_raise',
     name: 'Hanging knee raise',
     muscleGroup: 'Core',
     equipment: 'Bodyweight',
-    demoAs: 'ex_dead_bug',
     instructions: 'Hang from a bar, curl the knees up to the chest by tilting the pelvis, lower without swinging.',
+  ),
+  Exercise(
+    id: 'ex_toes_to_bar',
+    name: 'Toes to bar',
+    muscleGroup: 'Core',
+    equipment: 'Bodyweight',
+    instructions:
+        'Hang from a bar, press the bar down with straight arms (lats on), curl the pelvis and lift straight '
+        'legs until the toes touch the bar. Lower under control and stop the swing before the next rep.',
+    variations: [
+      'Bend the knees on the way up if you cannot reach yet.',
+      'Strict (no swing): more abs. Kipping: more reps, more shoulder load.',
+    ],
+  ),
+  Exercise(
+    id: 'ex_bench_leg_raise',
+    name: 'Leg raise on bench',
+    muscleGroup: 'Core',
+    equipment: 'Bench',
+    instructions:
+        'Lie on a flat bench and hold its edge behind your head. Lower back pressed into the bench, raise straight '
+        'legs to vertical, then lower slowly until just above bench height.',
+    variations: ['Lift the hips off the bench at the top: more lower abs.', 'Bent knees: easier on the lower back.'],
+  ),
+  Exercise(
+    id: 'ex_ball_crunch',
+    name: 'Crunch on ball (stability ball)',
+    muscleGroup: 'Core',
+    equipment: 'Stability ball',
+    instructions:
+        'Sit on the ball and walk the feet forward until the lower back rests on it. Let the back extend over '
+        'the ball, then curl the ribs towards the hips. The ball allows a longer range than a floor crunch.',
+    variations: ['Feet wider: more stable. Feet together: harder balance, more obliques.'],
+  ),
+  Exercise(
+    id: 'ex_copenhagen',
+    name: 'Copenhagen plank',
+    muscleGroup: 'Core',
+    equipment: 'Bench',
+    timed: true,
+    instructions:
+        'Side plank on the forearm with the top leg on a bench (inner ankle or knee on it). Lift the hips into a '
+        'straight line and raise the bottom leg to meet the bench. Trains the adductors and obliques.',
+    variations: ['Knee on the bench: easier. Ankle on the bench: harder.', 'Bottom leg resting: easier.'],
   ),
   Exercise(
     id: 'ex_reverse_crunch',
     name: 'Reverse crunch',
     muscleGroup: 'Core',
     equipment: 'Bodyweight',
-    demoAs: 'ex_dead_bug',
     instructions: 'Lying on your back, knees bent, roll the hips off the floor towards the chest.',
   ),
   Exercise(
@@ -727,7 +796,6 @@ const extraExercises = <Exercise>[
     name: 'Russian twist',
     muscleGroup: 'Core',
     equipment: 'Bodyweight',
-    demoAs: 'ex_dead_bug',
     instructions: 'Seated, lean back slightly, rotate the ribs side to side.',
   ),
   Exercise(
@@ -735,7 +803,6 @@ const extraExercises = <Exercise>[
     name: 'Pallof press',
     muscleGroup: 'Core',
     equipment: 'Cable',
-    demoAs: 'ex_plank',
     instructions: 'Side-on to the cable, press the handle straight out and resist the twist.',
   ),
   Exercise(
@@ -743,7 +810,6 @@ const extraExercises = <Exercise>[
     name: 'Stomach vacuum',
     muscleGroup: 'Core',
     equipment: 'Bodyweight',
-    demoAs: 'ex_plank',
     timed: true,
     instructions:
         'Exhale fully, draw the belly button in towards the spine and hold. Trains the deep core for a smaller waist.',
@@ -753,7 +819,6 @@ const extraExercises = <Exercise>[
     name: 'Hollow body hold',
     muscleGroup: 'Core',
     equipment: 'Bodyweight',
-    demoAs: 'ex_dead_bug',
     timed: true,
     instructions: 'Lower back pressed into the floor, arms and legs extended just off the floor. Hold.',
   ),
@@ -762,7 +827,6 @@ const extraExercises = <Exercise>[
     name: 'Mountain climbers',
     muscleGroup: 'Cardio',
     equipment: 'Bodyweight',
-    demoAs: 'ex_plank',
     timed: true,
     instructions: 'Plank position, drive the knees to the chest one after the other.',
   ),
@@ -772,7 +836,6 @@ const extraExercises = <Exercise>[
     name: 'Burpee',
     muscleGroup: 'Cardio',
     equipment: 'Bodyweight',
-    demoAs: 'ex_pushup',
     instructions: 'Squat, hands down, jump the feet back, jump them in and jump up.',
   ),
   Exercise(
@@ -780,7 +843,6 @@ const extraExercises = <Exercise>[
     name: 'Kettlebell swing',
     muscleGroup: 'Glutes',
     equipment: 'Kettlebell',
-    demoAs: 'ex_rdl',
     instructions: 'Hinge, hike the bell back, snap the hips forward so it floats to chest height. Glutes do the work.',
   ),
   Exercise(
@@ -788,7 +850,6 @@ const extraExercises = <Exercise>[
     name: 'Jumping jacks',
     muscleGroup: 'Cardio',
     equipment: 'Bodyweight',
-    demoAs: 'ex_jump_rope',
     timed: true,
     instructions: 'Jump the feet wide while raising the arms overhead, jump back.',
   ),

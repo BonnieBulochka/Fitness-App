@@ -3,13 +3,13 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../art/bonnie.dart';
+import 'muscles.dart';
 
 /// A 3D, faceless male mannequin (or Bonnie) that demonstrates exercises and
 /// can be viewed from any angle.
 ///
 /// Keyframes are written in 2D, in the plane the movement happens in:
-/// * [DummyView.side] – sagittal plane, the dummy faces +x;
-/// * [DummyView.front] – frontal plane (lateral raises, side plank …).
+/// * [DummyView.side] – sagittal plane, the dummy faces +x; /// * [DummyView.front] – frontal plane (lateral raises, side plank …).
 /// Angles are in degrees; torso from vertical-up, limbs from straight-down,
 /// positive towards +x of that 2D drawing. World units ≈ metres, y up,
 /// floor at y = 0. The joints are solved in 3D and projected through a
@@ -27,8 +27,25 @@ class Pose {
   /// < 1 shortens the thighs (used for seated front-view moves).
   final double thighScale;
 
+  /// Side view only: swings each arm / leg out of the drawing plane, around
+  /// the torso's long axis (degrees, positive = away from the body's midline).
+  /// Arms at 90° forward with armOut 80 point out to the sides (a fly).
+  final double nArmOut, fArmOut, nLegOut, fLegOut;
+
+  /// Shoulder elevation in metres (shrugs).
+  final double shrug;
+
+  /// Lifts the whole body (calf raises, jumps), metres.
+  final double rise;
+
   const Pose({
     this.thighScale = 1,
+    this.nArmOut = 0,
+    double? fArmOut,
+    this.nLegOut = 0,
+    double? fLegOut,
+    this.shrug = 0,
+    this.rise = 0,
     this.torso = 0,
     this.curve = 0,
     this.head = 0,
@@ -41,7 +58,9 @@ class Pose {
     this.nFore = 0,
     double? fUpper,
     double? fFore,
-  }) : fThigh = fThigh ?? nThigh,
+  }) : fArmOut = fArmOut ?? nArmOut,
+       fLegOut = fLegOut ?? nLegOut,
+       fThigh = fThigh ?? nThigh,
        fShin = fShin ?? nShin,
        fUpper = fUpper ?? nUpper,
        fFore = fFore ?? nFore;
@@ -62,6 +81,12 @@ class Pose {
     fUpper: _l(fUpper, o.fUpper, t),
     fFore: _l(fFore, o.fFore, t),
     thighScale: _l(thighScale, o.thighScale, t),
+    nArmOut: _l(nArmOut, o.nArmOut, t),
+    fArmOut: _l(fArmOut, o.fArmOut, t),
+    nLegOut: _l(nLegOut, o.nLegOut, t),
+    fLegOut: _l(fLegOut, o.fLegOut, t),
+    shrug: _l(shrug, o.shrug, t),
+    rise: _l(rise, o.rise, t),
   );
 }
 
@@ -116,6 +141,14 @@ class Move {
   });
 
   Duration get duration => Duration(milliseconds: (reps * secondsPerRep * 1000).round());
+
+  /// How hard the working muscles are contracting, 0..1: peaks at the top of
+  /// each rep (holds stay high and breathe a little).
+  double effortAt(double t) {
+    final rep = (t * reps) % 1.0;
+    final wave = (1 - math.cos(rep * 2 * math.pi)) / 2;
+    return keys.length == 1 ? 0.75 + 0.25 * wave : wave;
+  }
 
   /// Camera angle that shows the movement best by default.
   double get defaultYaw => view == DummyView.front ? 90 : 30;
@@ -202,16 +235,32 @@ class Skeleton3 {
     final front = frontal ? out : up.cross(out); // direction the chest faces
     const hip = V3.zero;
     final shoulder = hip + up * Body.torso;
-    final nSh = shoulder + across * Body.shoulderHalf, fSh = shoulder - across * Body.shoulderHalf;
+    final lift = up * p.shrug;
+    final nSh = shoulder + across * Body.shoulderHalf + lift, fSh = shoulder - across * Body.shoulderHalf + lift;
     final nHip = hip + across * Body.hipHalf, fHip = hip - across * Body.hipHalf;
     final head = shoulder + upv(p.torso + p.neck) * (Body.neck + Body.headR) + (frontal ? across : front) * p.head;
-    final nElbow = nSh + dir(p.nUpper) * Body.upper, nWrist = nElbow + dir(p.nFore) * Body.fore;
-    final fElbow = fSh + dir(p.fUpper) * Body.upper, fWrist = fElbow + dir(p.fFore) * Body.fore;
-    final nKnee = nHip + dir(p.nThigh) * Body.thigh * p.thighScale, nAnkle = nKnee + dir(p.nShin) * Body.shin;
-    final fKnee = fHip + dir(p.fThigh) * Body.thigh * p.thighScale, fAnkle = fKnee + dir(p.fShin) * Body.shin;
+    // Rotation around the torso axis (Rodrigues); near side turns towards +out.
+    V3 swing(V3 v, double deg, bool near) {
+      if (frontal || deg == 0) return v;
+      final a = _r(near ? -deg : deg);
+      return v * math.cos(a) + up.cross(v) * math.sin(a) + up * (up.dot(v) * (1 - math.cos(a)));
+    }
+
+    final nElbow = nSh + swing(dir(p.nUpper), p.nArmOut, true) * Body.upper;
+    final nWrist = nElbow + swing(dir(p.nFore), p.nArmOut, true) * Body.fore;
+    final fElbow = fSh + swing(dir(p.fUpper), p.fArmOut, false) * Body.upper;
+    final fWrist = fElbow + swing(dir(p.fFore), p.fArmOut, false) * Body.fore;
+    final nKnee = nHip + swing(dir(p.nThigh), p.nLegOut, true) * Body.thigh * p.thighScale;
+    final nAnkle = nKnee + swing(dir(p.nShin), p.nLegOut, true) * Body.shin;
+    final fKnee = fHip + swing(dir(p.fThigh), p.fLegOut, false) * Body.thigh * p.thighScale;
+    final fAnkle = fKnee + swing(dir(p.fShin), p.fLegOut, false) * Body.shin;
     // Feet point forward, perpendicular to the shin (frontal: towards the viewer).
+    // On tiptoe (rise) the foot points down so the toes stay on the floor.
+    final tip = math.min(p.rise, Body.foot * 0.9);
     V3 toe(V3 ankle, double shin) => frontal
         ? ankle + out * Body.foot + y * -0.02
+        : tip > 0.005
+        ? ankle + u * math.sqrt(Body.foot * Body.foot - tip * tip) + y * -tip
         : ankle + (u * math.cos(_r(shin)) + y * math.sin(_r(shin))) * Body.foot;
 
     // Torso solid: rings at shoulders, chest, waist and hips (V-taper).
@@ -251,7 +300,7 @@ class Skeleton3 {
     };
     // Anchor: the 2D anchor point lies in the move's plane (across = 0).
     final a = joints[anchor]!;
-    final target = u * anchorAt.dx + y * anchorAt.dy + out * a.dot(out);
+    final target = u * anchorAt.dx + y * (anchorAt.dy + p.rise) + out * a.dot(out);
     final shift = target - a;
     joints = joints.map((k, v) => MapEntry(k, v + shift));
     return Skeleton3(
@@ -334,7 +383,7 @@ class _Part {
 }
 
 class DummyPainter extends CustomPainter {
-  DummyPainter(this.move, this.t, this.colors, this.bounds, {this.yaw, this.bonnie = false});
+  DummyPainter(this.move, this.t, this.colors, this.bounds, {this.yaw, this.bonnie = false, this.muscles});
 
   final Move move;
   final double t;
@@ -342,6 +391,7 @@ class DummyPainter extends CustomPainter {
   final Rect bounds;
   final double? yaw;
   final bool bonnie;
+  final MuscleTargets? muscles;
 
   /// Screen-space box (world units) containing the clip from every camera
   /// angle, so the picture doesn't jump when the view changes.
@@ -495,6 +545,8 @@ class DummyPainter extends CustomPainter {
       }),
     );
 
+    _muscles(canvas, parts, s, w, depth, unit, cam, fluff);
+
     if (bonnie) {
       // A little fluffy tail, at the back of the hips.
       final tail = s[Joint.hip] - s.front * 0.13 + s.up * 0.06;
@@ -555,6 +607,165 @@ class DummyPainter extends CustomPainter {
     parts.sort((a, b) => a.depth.compareTo(b.depth));
     for (final p in parts) {
       p.draw();
+    }
+  }
+
+  /// Muscle bellies on the body surface. Every muscle gets a faint shape so
+  /// the figure reads as anatomy; the ones this exercise works glow red
+  /// (helpers orange), brighter as they contract.
+  void _muscles(
+    Canvas canvas,
+    List<_Part> parts,
+    Skeleton3 s,
+    Offset Function(V3) w,
+    double Function(V3) depth,
+    double unit,
+    Camera cam,
+    double fluff,
+  ) {
+    final targets = muscles;
+    final effort = move.effortAt(t);
+    const red = Color(0xFFE0362C), orange = Color(0xFFF08A4B);
+    Color? colorOf(Muscle m) {
+      if (targets != null && targets.primary.contains(m)) {
+        return Color.lerp(colors.body, red, 0.78 + 0.22 * effort);
+      }
+      if (targets != null && targets.secondary.contains(m)) {
+        return Color.lerp(colors.body, orange, 0.6 + 0.25 * effort);
+      }
+      // Bonnie is a soft toy: no anatomy lines, only the working muscles.
+      return bonnie ? null : colors.outline.withValues(alpha: 0.16);
+    }
+
+    // A spindle (pointed at both ends) from a to b, bulging along the screen
+    // normal; [n] is the surface direction it sits on, used to hide it when
+    // it faces away and to fade it towards the silhouette.
+    void belly(Muscle m, V3 a, V3 b, V3 n, double r, double baseDepth) {
+      final c = colorOf(m);
+      if (c == null) return;
+      final facing = cam.project(n.unit).$3;
+      if (facing < -0.35) return;
+      final fade = ((facing + 0.35) / 0.45).clamp(0.0, 1.0);
+      parts.add(
+        _Part(baseDepth + 0.0006, () {
+          final pa = w(a), pb = w(b);
+          final d = pb - pa;
+          final len = d.distance;
+          if (len < 0.5) return;
+          final nn = Offset(-d.dy, d.dx) / len;
+          final mid = (pa + pb) / 2;
+          final bulge = r * unit * 2;
+          final path = Path()
+            ..moveTo(pa.dx, pa.dy)
+            ..quadraticBezierTo(mid.dx + nn.dx * bulge, mid.dy + nn.dy * bulge, pb.dx, pb.dy)
+            ..quadraticBezierTo(mid.dx - nn.dx * bulge, mid.dy - nn.dy * bulge, pa.dx, pa.dy)
+            ..close();
+          canvas.drawPath(path, Paint()..color = c.withValues(alpha: c.a * fade));
+        }),
+      );
+    }
+
+    V3 perp(V3 v, V3 bone) => v - bone * v.dot(bone);
+    V3 lerp(V3 a, V3 b, double k) => a + (b - a) * k;
+
+    // Limbs: anterior = hinge axis × bone (front of thigh / upper arm).
+    void limb(V3 a, V3 b, double ra, double rb, bool near, List<(Muscle, double, double, String)> spec) {
+      final bone = (b - a).unit;
+      var ant = s.lat.cross(bone);
+      if (ant.length < 0.2) ant = perp(s.front, bone);
+      ant = ant.unit;
+      final lateral = perp(near ? s.lat : s.lat * -1, bone).unit;
+      final base = (depth(a) + depth(b)) / 2;
+      for (final (m, k0, k1, side) in spec) {
+        final n = switch (side) {
+          'ant' => ant,
+          'post' => ant * -1,
+          'lat' => lateral,
+          'med' => lateral * -1,
+          _ => (ant + lateral).unit,
+        };
+        final r = (ra + (rb - ra) * (k0 + k1) / 2) * fluff;
+        final pa = lerp(a, b, k0) + n * r * 0.3, pb = lerp(a, b, k1) + n * r * 0.3;
+        belly(m, pa, pb, n, r * 0.62, base);
+      }
+    }
+
+    for (final near in [true, false]) {
+      final sh = near ? s.nShoulder : s.fShoulder;
+      final el = s[near ? Joint.nearElbow : Joint.farElbow], wr = s[near ? Joint.nearWrist : Joint.farWrist];
+      final hp = near ? s.nHip : s.fHip;
+      final kn = s[near ? Joint.nearKnee : Joint.farKnee], an = s[near ? Joint.nearAnkle : Joint.farAnkle];
+      limb(sh, el, 0.058, 0.044, near, [
+        (Muscle.frontDelts, -0.05, 0.38, 'ant'),
+        (Muscle.sideDelts, -0.08, 0.4, 'lat'),
+        (Muscle.rearDelts, -0.05, 0.38, 'post'),
+        (Muscle.biceps, 0.4, 0.92, 'ant'),
+        (Muscle.triceps, 0.36, 0.92, 'post'),
+      ]);
+      limb(el, wr, 0.046, 0.033, near, [(Muscle.forearms, 0.06, 0.62, 'post'), (Muscle.forearms, 0.06, 0.62, 'ant')]);
+      limb(hp, kn, 0.08, 0.056, near, [
+        (Muscle.quads, 0.14, 0.9, 'ant'),
+        (Muscle.hamstrings, 0.16, 0.9, 'post'),
+        (Muscle.adductors, 0.04, 0.6, 'med'),
+        (Muscle.abductors, -0.05, 0.3, 'lat'),
+      ]);
+      limb(kn, an, 0.056, 0.038, near, [(Muscle.calves, 0.08, 0.6, 'post')]);
+    }
+
+    // Torso: points on the spine curve, offset to the surface.
+    final hip = s[Joint.hip], top = s[Joint.shoulder];
+    final ctrl = s.spineMid * 2 - (hip + top) / 2;
+    V3 spine(double k) => hip * ((1 - k) * (1 - k)) + ctrl * (2 * k * (1 - k)) + top * (k * k);
+    final f = s.front, l = s.lat, u = s.up;
+    final torsoDepth = depth(s.spineMid);
+    void torso(Muscle m, V3 a, V3 b, V3 n, double r, {double? over}) =>
+        belly(m, a, b, n, r * 1.25, math.max(torsoDepth, over ?? torsoDepth));
+    torso(Muscle.abs, spine(0.66) + f * 0.07, spine(0.14) + f * 0.07, f, 0.045);
+    torso(Muscle.upperBack, spine(0.95) - f * 0.05, spine(0.6) - f * 0.06, f * -1, 0.055);
+    for (final k in [1.0, -1.0]) {
+      final side = l * k;
+      // Glutes and outer hip sit over the top of the thigh, so they draw
+      // above it.
+      final hp = k > 0 ? s.nHip : s.fHip, kn = s[k > 0 ? Joint.nearKnee : Joint.farKnee];
+      final thighDepth = (depth(hp) + depth(kn)) / 2 + 0.001;
+      torso(Muscle.chest, spine(0.8) + f * 0.08 + side * 0.02, spine(0.8) + f * 0.07 + side * 0.16, f, 0.05);
+      torso(
+        Muscle.obliques,
+        spine(0.58) + side * 0.1 + f * 0.03,
+        spine(0.12) + side * 0.11 + f * 0.03,
+        (f + side).unit,
+        0.03,
+      );
+      torso(
+        Muscle.lats,
+        spine(0.86) + side * 0.14 - f * 0.03,
+        spine(0.36) + side * 0.08 - f * 0.05,
+        (f * -0.6 + side * 0.8).unit,
+        0.05,
+      );
+      torso(
+        Muscle.traps,
+        spine(1.0) + side * 0.02 - f * 0.04 + u * 0.03,
+        spine(0.98) + side * 0.15 - f * 0.03,
+        (f * -0.5 + u * 0.5).unit,
+        0.03,
+      );
+      torso(
+        Muscle.lowerBack,
+        spine(0.5) + side * 0.035 - f * 0.06,
+        spine(0.08) + side * 0.035 - f * 0.07,
+        f * -1,
+        0.025,
+      );
+      torso(
+        Muscle.glutes,
+        hip + side * 0.07 - f * 0.06 + u * 0.03,
+        hip + side * 0.08 - f * 0.05 - u * 0.11,
+        (f * -0.85 + side * 0.4).unit,
+        0.065,
+        over: thighDepth,
+      );
+      torso(Muscle.abductors, hip + side * 0.13 + u * 0.06, hip + side * 0.13 - u * 0.04, side, 0.03, over: thighDepth);
     }
   }
 
@@ -720,16 +931,29 @@ class DummyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DummyPainter old) =>
-      old.t != t || old.move != move || old.colors != colors || old.yaw != yaw || old.bonnie != bonnie;
+      old.t != t ||
+      old.move != move ||
+      old.colors != colors ||
+      old.yaw != yaw ||
+      old.bonnie != bonnie ||
+      old.muscles != muscles;
 }
 
 /// Loops a [Move] in one continuous 360° view: the camera slowly orbits
 /// the demonstrator so every angle is covered in a single clip. Drag to turn
 /// by hand, tap to pause.
 class DummyPlayer extends StatefulWidget {
-  const DummyPlayer({super.key, required this.move, this.playing = true, this.bonnie = false, this.controls = true});
+  const DummyPlayer({
+    super.key,
+    required this.move,
+    this.playing = true,
+    this.bonnie = false,
+    this.controls = true,
+    this.muscles,
+  });
 
   final Move move;
+  final MuscleTargets? muscles;
   final bool playing;
   final bool bonnie;
   final bool controls;
@@ -793,7 +1017,15 @@ class _DummyPlayerState extends State<DummyPlayer> with TickerProviderStateMixin
     final player = AnimatedBuilder(
       animation: Listenable.merge([_c, _orbit]),
       builder: (_, _) => CustomPaint(
-        painter: DummyPainter(widget.move, _c.value, colors, _bounds, yaw: _yaw, bonnie: widget.bonnie),
+        painter: DummyPainter(
+          widget.move,
+          _c.value,
+          colors,
+          _bounds,
+          yaw: _yaw,
+          bonnie: widget.bonnie,
+          muscles: widget.muscles,
+        ),
         size: Size.infinite,
       ),
     );

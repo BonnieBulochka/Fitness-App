@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app.dart';
 import '../../data/demo_data.dart';
 import 'register_screen.dart';
+import 'sign_in_screen.dart';
+import '../../backend/sync_controller.dart';
 
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
@@ -48,12 +50,22 @@ class WelcomeScreen extends ConsumerWidget {
                 onPressed: () => ref.read(onboardedProvider.notifier).done(),
                 child: const Text('Continue as guest'),
               ),
+              if (ref.watch(syncProvider.select((s) => s.enabled)))
+                TextButton(
+                  key: const Key('haveAccount'),
+                  onPressed: () async {
+                    final ok = await Navigator.of(context)
+                        .push<bool>(MaterialPageRoute(builder: (_) => const SignInScreen()));
+                    if (ok == true) ref.read(onboardedProvider.notifier).done();
+                  },
+                  child: const Text('I already have an account'),
+                ),
               if (kDebugMode)
                 TextButton(onPressed: () => loadDemoAccount(ref), child: const Text('Try demo account (debug only)')),
               const SizedBox(height: 8),
               Text(
-                'As a guest you can browse foods, recipes and exercises and build workouts. '
-                'Food logging, check-ins and tracking need an account.',
+                'As a guest you can log food, workouts and cardio, and use recipes and the exercise library. '
+                'Weekly check-ins, reports, the AI coach and AI food scanning need a free account.',
                 textAlign: TextAlign.center,
                 style: t.textTheme.bodySmall,
               ),
