@@ -414,7 +414,11 @@ final Map<String, Move> _moves = {
       Pose(torso: 90, nThigh: -86, nShin: -90, nUpper: 12, nFore: 12),
     ],
   ),
+  // Lift the hips once, then hold; down only at the end of the set.
   'ex_copenhagen': const Move(
+    hold: true,
+    reps: 1,
+    secondsPerRep: 7,
     view: DummyView.front,
     anchor: Joint.nearElbow,
     anchorAt: Offset(0.3, 0.05),
@@ -422,6 +426,7 @@ final Map<String, Move> _moves = {
     keys: [
       Pose(torso: 88, nThigh: -60, nShin: -60, fThigh: -85, fShin: -85, nUpper: 0, nFore: 90, fUpper: 175, fFore: 178),
       Pose(torso: 88, nThigh: -84, nShin: -84, fThigh: -85, fShin: -85, nUpper: 0, nFore: 90, fUpper: 175, fFore: 178),
+      Pose(torso: 87, nThigh: -82, nShin: -82, fThigh: -84, fShin: -84, nUpper: 1, nFore: 91, fUpper: 175, fFore: 178),
     ],
   ),
   // ---- back

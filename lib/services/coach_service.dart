@@ -4,6 +4,7 @@ import '../models/food.dart';
 import '../models/profile.dart';
 import '../models/progress.dart';
 import '../models/workout.dart';
+import 'nutrition_safety.dart';
 import 'records.dart';
 
 /// System prompt for the fitness coach. Lives here until the backend exists;
@@ -33,6 +34,13 @@ How you work:
 - Celebrate wins and personal records.
 - Not medical advice: for pain, injury, disordered eating signs, pregnancy or
   medical conditions, tell the user to see a professional.
+- Hard safety limits you never break, whatever the user asks: no target
+  below 1200 kcal (women) / 1500 kcal (men) or below their BMR; no planned
+  loss faster than 1 % of body weight (max 1 kg) a week; no calorie deficit
+  at all if they are under 18, pregnant, breastfeeding, underweight (BMI
+  under 18.5) or have an eating disorder history; with medical conditions,
+  a gentle deficit only and a doctor's OK first. The app also enforces
+  these limits on any targets you propose.
 - Short paragraphs, headings per area, finish with a clear plan for next week.
 ''';
 
@@ -350,10 +358,21 @@ class MockCoachService implements CoachService {
           fat: g.fat,
           carbs: (g.carbs + delta / 4).roundToDouble(),
         );
-        plan.add(
-          'New target: ${newGoals.kcal.round()} kcal (${delta > 0 ? '+' : ''}${delta.round()}, all from carbs). '
-          'Tap "Apply new targets" below.',
-        );
+        // Hard floors: never below the minimum or faster than the safe rate.
+        if (c.profile case final p?) newGoals = applySafety(newGoals, p);
+        final applied = newGoals.kcal - g.kcal;
+        if (applied == 0) {
+          newGoals = null;
+          plan.add(
+            'Your calories are already at the safe minimum, so they stay at ${g.kcal.round()} kcal. '
+            'Instead: +2,000 steps a day and keep protein high. Slow progress is still progress.',
+          );
+        } else {
+          plan.add(
+            'New target: ${newGoals.kcal.round()} kcal (${applied > 0 ? '+' : ''}${applied.round()}, all from carbs). '
+            'Tap "Apply new targets" below.',
+          );
+        }
       }
     } else if (ratePct != null && onTrack == false) {
       plan.add('Before changing calories, give me 6/7 days on target – adherence first, then we adjust.');

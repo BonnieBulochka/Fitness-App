@@ -34,7 +34,7 @@ class WarmUpMove {
     if (core || lower) const WarmUpMove('ex_bird_dog', '1 × 8 each side'),
     if (core) const WarmUpMove('ex_dead_bug', '1 × 8 each side'),
   ];
-  final first = routine.exercises.where((e) => !exerciseById(e.exerciseId).timed).firstOrNull;
+  final first = routine.exercises.where((e) => !e.isTimed(exerciseById(e.exerciseId))).firstOrNull;
   final rampUp = first == null
       ? null
       : first.weightKg == null || first.weightKg! <= 0

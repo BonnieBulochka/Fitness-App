@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers.dart';
+
 Future<LocalStore> _store({UserProfile? profile}) async {
   SharedPreferences.setMockInitialValues({});
   final s = LocalStore(await SharedPreferences.getInstance());
@@ -46,7 +48,9 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Current weight'), '70');
     await _next(tester); // measurements
     await _next(tester); // activity
-    await _next(tester); // targets
+    await _next(tester); // safety screening
+    await answerSafetyScreening(tester);
+    await _next(tester); // safety → targets
     expect(find.text('Your daily targets'), findsOneWidget);
     expect(find.text('Your focus areas'), findsNothing);
   });
@@ -64,6 +68,8 @@ void main() {
     await _next(tester); // recovery
     await _next(tester); // training
     await _next(tester); // nutrition
+    await _next(tester); // safety screening
+    await answerSafetyScreening(tester);
     await tester.tap(find.byKey(const Key('questionnaireNext')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Your coach is building your plan'), findsOneWidget);

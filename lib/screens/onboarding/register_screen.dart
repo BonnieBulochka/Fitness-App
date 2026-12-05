@@ -9,7 +9,7 @@ import '../../services/social_auth.dart';
 import 'consent.dart';
 import 'questionnaire_screen.dart';
 
-/// Registration with mandatory, scroll-to-accept Terms and Privacy Notice and
+/// Registration with mandatory, scroll-to-accept Terms and Privacy Policy and
 /// separate, granular consents. Pops `true` on success.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});

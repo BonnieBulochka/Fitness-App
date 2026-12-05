@@ -17,7 +17,11 @@ class ProgressScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canTrack = ref.watch(accountProvider).canTrack;
+    final account = ref.watch(accountProvider);
+    // Check-ins and photos work for everyone and stay on this phone;
+    // reports need an account.
+    final canTrack = account.canTrack;
+    final canLog = account.hasDataConsent;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Progress'),
@@ -32,19 +36,16 @@ class ProgressScreen extends ConsumerWidget {
           const ProfileButton(),
         ],
       ),
-      floatingActionButton: canTrack
+      floatingActionButton: canLog
           ? FloatingActionButton.extended(
+              key: const Key('addCheckIn'),
               heroTag: null,
               icon: const Icon(Icons.add),
               label: const Text('Weekly check-in'),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CheckInFormScreen())),
             )
           : null,
-      body: const RequiresRegistration(
-        feature: 'check-ins and progress reports',
-        highlight: 'Weekly check-ins',
-        child: _ProgressBody(),
-      ),
+      body: const RequiresDataConsent(feature: 'progress tracking', child: _ProgressBody()),
     );
   }
 }

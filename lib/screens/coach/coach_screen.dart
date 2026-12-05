@@ -8,7 +8,6 @@ import '../../services/coach_controller.dart';
 import '../../theme.dart';
 import '../../widgets/requires_registration.dart';
 import '../onboarding/questionnaire_screen.dart';
-import 'find_coach.dart';
 
 class CoachScreen extends ConsumerWidget {
   const CoachScreen({super.key});
@@ -25,7 +24,7 @@ class CoachScreen extends ConsumerWidget {
           bottom: const TabBar(
             tabs: [
               Tab(key: Key('aiCoachTab'), icon: Icon(Icons.auto_awesome), text: 'AI coach'),
-              Tab(key: Key('findCoachTab'), icon: Icon(Icons.groups_outlined), text: 'Find a coach'),
+              Tab(key: Key('findCoachTab'), icon: Icon(Icons.groups_outlined), text: 'Live coach'),
             ],
           ),
         ),
@@ -36,7 +35,46 @@ class CoachScreen extends ConsumerWidget {
               highlight: 'AI coach',
               child: account.premium ? const _CoachBody() : const _Paywall(),
             ),
-            const FindCoachView(),
+            // The coach marketplace (FindCoachView) opens later.
+            const _LiveCoachComingSoon(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveCoachComingSoon extends StatelessWidget {
+  const _LiveCoachComingSoon();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Center(
+      key: const Key('liveCoachSoon'),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.groups_outlined, size: 56, color: t.colorScheme.primary),
+            const SizedBox(height: 12),
+            Chip(label: const Text('Coming soon'), backgroundColor: t.colorScheme.primaryContainer),
+            const SizedBox(height: 12),
+            Text('Live coaching with real trainers', style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(
+              'Soon you\'ll be able to find a certified coach and train with them in the app. '
+              'For now, the AI coach builds and adjusts your plan every week.',
+              style: t.textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Go to the AI coach'),
+              onPressed: () => DefaultTabController.of(context).animateTo(0),
+            ),
           ],
         ),
       ),

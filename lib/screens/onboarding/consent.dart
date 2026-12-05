@@ -14,6 +14,7 @@ class ConsentChoices extends ChangeNotifier {
       healthData = existing.healthData;
       photos = existing.photos;
     }
+    healthConnection = existing?.healthConnection ?? false;
     aiProcessing = existing?.aiProcessing ?? false;
     marketing = existing?.marketing ?? false;
   }
@@ -26,6 +27,9 @@ class ConsentChoices extends ChangeNotifier {
   bool privacyRead = false;
   bool healthData = false;
   bool photos = false;
+
+  /// Kept as it was: given or withdrawn in Settings → Privacy.
+  bool healthConnection = false;
   bool aiProcessing = false;
   bool marketing = false;
 
@@ -42,6 +46,7 @@ class ConsentChoices extends ChangeNotifier {
     acceptedAt: DateTime.now().toUtc(),
     healthData: healthData,
     photos: photos,
+    healthConnection: healthConnection,
     aiProcessing: aiProcessing,
     marketing: marketing,
   );
@@ -84,9 +89,9 @@ class ConsentSection extends StatelessWidget {
           ),
           _DocTile(
             key: const Key('privacyDoc'),
-            title: 'Privacy Notice',
+            title: 'Privacy Policy',
             done: choices.privacyRead,
-            onTap: () => _open(context, 'Privacy Notice', privacyText, () => choices.privacyRead = true),
+            onTap: () => _open(context, 'Privacy Policy', privacyText, () => choices.privacyRead = true),
           ),
           const SizedBox(height: 16),
           Text('Your consent', style: t.textTheme.titleMedium),
@@ -165,6 +170,65 @@ class _DocTile extends StatelessWidget {
 
 /// Full-screen reader. The bottom button scrolls a page at a time and turns
 /// into "Accept" at the end, so it is obvious what to do.
+/// Draws the legal texts' light markup: `## ` headings, `- ` bullets,
+/// `**bold**` spans and a whole line in `*italics*`.
+class LegalText extends StatelessWidget {
+  const LegalText(this.text, {super.key});
+  final String text;
+
+  static List<TextSpan> _spans(String line) {
+    final parts = line.split('**');
+    return [
+      for (var i = 0; i < parts.length; i++)
+        if (parts[i].isNotEmpty)
+          TextSpan(
+            text: parts[i],
+            style: i.isOdd ? const TextStyle(fontWeight: FontWeight.w700) : null,
+          ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final body = t.textTheme.bodyLarge?.copyWith(height: 1.45);
+    final children = <Widget>[];
+    for (final raw in text.trim().split('\n')) {
+      final line = raw.trimRight();
+      if (line.isEmpty) {
+        children.add(const SizedBox(height: 10));
+      } else if (line.startsWith('## ')) {
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 2),
+            child: Text(line.substring(3), style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          ),
+        );
+      } else if (line.startsWith('- ')) {
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 2, bottom: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('•  ', style: body),
+                Expanded(
+                  child: Text.rich(TextSpan(children: _spans(line.substring(2))), style: body),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else if (line.length > 2 && line.startsWith('*') && line.endsWith('*') && !line.startsWith('**')) {
+        children.add(Text(line.substring(1, line.length - 1), style: body?.copyWith(fontStyle: FontStyle.italic)));
+      } else {
+        children.add(Text.rich(TextSpan(children: _spans(line)), style: body));
+      }
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+  }
+}
+
 class LegalDocumentScreen extends StatefulWidget {
   const LegalDocumentScreen({super.key, required this.title, required this.text});
 
@@ -233,7 +297,7 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
           key: const Key('legalScroll'),
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Text(widget.text, style: t.textTheme.bodyLarge?.copyWith(height: 1.45)),
+          child: LegalText(widget.text),
         ),
       ),
       bottomNavigationBar: SafeArea(

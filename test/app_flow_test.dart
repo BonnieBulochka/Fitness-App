@@ -163,7 +163,7 @@ void main() {
         await tester.pumpAndSettle();
         // Can't accept before reaching the end; the button scrolls down.
         expect(find.byKey(const Key('acceptDocument')), findsNothing);
-        for (var i = 0; i < 20 && find.byKey(const Key('acceptDocument')).evaluate().isEmpty; i++) {
+        for (var i = 0; i < 300 && find.byKey(const Key('acceptDocument')).evaluate().isEmpty; i++) {
           await tester.tap(find.byKey(const Key('scrollDocument')));
           await tester.pumpAndSettle();
         }

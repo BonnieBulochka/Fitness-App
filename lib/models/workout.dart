@@ -62,6 +62,29 @@ class RoutineExercise {
         restSeconds: restSeconds ?? this.restSeconds,
       );
 
+  /// Held for time instead of counted in reps: always for holds such as
+  /// planks, and for any other exercise the user switched to time.
+  bool isTimed(Exercise e) => e.timed || durationSeconds != null;
+
+  /// The same exercise counted in reps again.
+  RoutineExercise asReps() => RoutineExercise(
+    exerciseId: exerciseId,
+    sets: sets,
+    reps: reps ?? 10,
+    weightKg: weightKg,
+    restSeconds: restSeconds,
+  );
+
+  /// The same exercise with [kg] as the working weight (null: none).
+  RoutineExercise withWeight(double? kg) => RoutineExercise(
+    exerciseId: exerciseId,
+    sets: sets,
+    reps: reps,
+    durationSeconds: durationSeconds,
+    weightKg: kg,
+    restSeconds: restSeconds,
+  );
+
   Map<String, dynamic> toJson() => {
     'exerciseId': exerciseId,
     'sets': sets,

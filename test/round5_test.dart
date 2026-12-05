@@ -81,7 +81,7 @@ void main() {
       for (final doc in ['termsDoc', 'privacyDoc']) {
         await tester.tap(find.byKey(Key(doc)));
         await tester.pumpAndSettle();
-        for (var i = 0; i < 20 && find.byKey(const Key('acceptDocument')).evaluate().isEmpty; i++) {
+        for (var i = 0; i < 300 && find.byKey(const Key('acceptDocument')).evaluate().isEmpty; i++) {
           await tester.tap(find.byKey(const Key('scrollDocument')));
           await tester.pumpAndSettle();
         }
@@ -102,7 +102,15 @@ void main() {
       // Optional consents are logged too, as declined.
       expect(
         {for (final e in log) e['purpose']: e['granted']},
-        {'terms': true, 'privacy': true, 'healthData': true, 'photos': true, 'aiProcessing': false, 'marketing': false},
+        {
+          'terms': true,
+          'privacy': true,
+          'healthData': true,
+          'photos': true,
+          'healthConnection': false,
+          'aiProcessing': false,
+          'marketing': false,
+        },
       );
     });
   });

@@ -781,7 +781,8 @@ const extraExercises = <Exercise>[
     timed: true,
     instructions:
         'Side plank on the forearm with the top leg on a bench (inner ankle or knee on it). Lift the hips into a '
-        'straight line and raise the bottom leg to meet the bench. Trains the adductors and obliques.',
+        'straight line and raise the bottom leg to meet the bench once, then hold that position for the whole set. '
+        'Lower only at the end. Trains the adductors and obliques.',
     variations: ['Knee on the bench: easier. Ankle on the bench: harder.', 'Bottom leg resting: easier.'],
   ),
   Exercise(

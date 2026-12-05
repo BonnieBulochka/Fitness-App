@@ -1,6 +1,6 @@
 /// Versions of the legal documents. Bump a version to require re-acceptance.
-const termsVersion = '2026-11-01';
-const privacyVersion = '2026-11-01';
+const termsVersion = '2026-12-04';
+const privacyVersion = '2026-12-04';
 
 const currentTermsVersion = termsVersion;
 const currentPrivacyVersion = privacyVersion;
@@ -8,9 +8,10 @@ const currentPrivacyVersion = privacyVersion;
 /// What a consent event is about.
 enum ConsentPurpose {
   terms('Terms and Conditions', true),
-  privacy('Privacy Notice', true),
+  privacy('Privacy Policy', true),
   healthData('Processing of personal and health data', true),
   photos('Storage and processing of progress photos', true),
+  healthConnection('Reading Apple Health / Health Connect (steps, watch workouts)', false),
   aiProcessing('Sharing data and photos with the AI provider', false),
   marketing('Marketing emails', false);
 
@@ -75,6 +76,10 @@ class ConsentRecord {
   /// Explicit consent to store and process body / progress photos. Required.
   final bool photos;
 
+  /// Optional: reading steps and watch workouts from Apple Health /
+  /// Health Connect. Can be withdrawn any time in Settings → Privacy.
+  final bool healthConnection;
+
   /// Optional: sending photos and data to the AI provider for coaching.
   final bool aiProcessing;
 
@@ -87,11 +92,12 @@ class ConsentRecord {
     required this.acceptedAt,
     required this.healthData,
     this.photos = false,
+    this.healthConnection = false,
     this.aiProcessing = false,
     this.marketing = false,
   });
 
-  /// The current Terms and Privacy Notice were accepted.
+  /// The current Terms and Privacy Policy were accepted.
   bool get termsCurrent => termsVersion == currentTermsVersion && privacyVersion == currentPrivacyVersion;
 
   /// Enough to log food, workouts and activity (guests included).
@@ -105,19 +111,22 @@ class ConsentRecord {
     ConsentPurpose.terms || ConsentPurpose.privacy => true,
     ConsentPurpose.healthData => healthData,
     ConsentPurpose.photos => photos,
+    ConsentPurpose.healthConnection => healthConnection,
     ConsentPurpose.aiProcessing => aiProcessing,
     ConsentPurpose.marketing => marketing,
   };
 
-  ConsentRecord copyWith({bool? aiProcessing, bool? marketing}) => ConsentRecord(
-    termsVersion: termsVersion,
-    privacyVersion: privacyVersion,
-    acceptedAt: acceptedAt,
-    healthData: healthData,
-    photos: photos,
-    aiProcessing: aiProcessing ?? this.aiProcessing,
-    marketing: marketing ?? this.marketing,
-  );
+  ConsentRecord copyWith({bool? healthData, bool? healthConnection, bool? aiProcessing, bool? marketing}) =>
+      ConsentRecord(
+        termsVersion: termsVersion,
+        privacyVersion: privacyVersion,
+        acceptedAt: acceptedAt,
+        healthData: healthData ?? this.healthData,
+        photos: photos,
+        healthConnection: healthConnection ?? this.healthConnection,
+        aiProcessing: aiProcessing ?? this.aiProcessing,
+        marketing: marketing ?? this.marketing,
+      );
 
   Map<String, dynamic> toJson() => {
     'termsVersion': termsVersion,
@@ -125,6 +134,7 @@ class ConsentRecord {
     'acceptedAt': acceptedAt.toIso8601String(),
     'healthData': healthData,
     'photos': photos,
+    'healthConnection': healthConnection,
     'aiProcessing': aiProcessing,
     'marketing': marketing,
   };
@@ -136,6 +146,7 @@ class ConsentRecord {
     healthData: j['healthData'] as bool,
     // Records from before the photo consent existed must be re-collected.
     photos: j['photos'] as bool? ?? false,
+    healthConnection: j['healthConnection'] as bool? ?? false,
     aiProcessing: j['aiProcessing'] as bool? ?? false,
     marketing: j['marketing'] as bool? ?? false,
   );
@@ -158,7 +169,7 @@ class Account {
   /// mandatory consent (photos included).
   bool get canTrack => isRegistered && (consent?.isCurrent ?? false);
 
-  /// The current Terms and Privacy Notice were accepted (asked on first launch,
+  /// The current Terms and Privacy Policy were accepted (asked on first launch,
   /// guests included).
   bool get hasTermsAccepted => consent?.termsCurrent ?? false;
 

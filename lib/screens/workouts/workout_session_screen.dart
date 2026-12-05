@@ -39,7 +39,7 @@ class _ExerciseBlock {
   final List<_SetRow> rows;
   final List<SetLog> previous;
 
-  bool get timed => exercise.timed;
+  bool get timed => item.isTimed(exercise);
   bool get bodyweight => exercise.equipment.toLowerCase().contains('bodyweight');
 }
 
@@ -91,7 +91,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       for (var i = 0; i < item.sets; i++)
         _SetRow(
           kgHint: _num(i < prev.length ? prev[i].weightKg ?? item.weightKg : item.weightKg),
-          repsHint: ex.timed ? '${item.durationSeconds ?? 45}' : '${item.reps ?? 10}',
+          repsHint: item.isTimed(ex) ? '${item.durationSeconds ?? 45}' : '${item.reps ?? 10}',
         ),
     ], prev);
   }

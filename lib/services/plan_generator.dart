@@ -1,5 +1,6 @@
 import '../models/food.dart';
 import '../models/profile.dart';
+import 'nutrition_safety.dart';
 
 /// The starting plan shown after the questionnaire.
 class StarterPlan {
@@ -13,7 +14,11 @@ class StarterPlan {
   final List<String> programmes; // free programme ids from the Library
   final List<String> strategy;
 
+  /// The hard limits this plan respects, and why it was limited.
+  final SafetyLimits safety;
+
   const StarterPlan({
+    required this.safety,
     required this.goals,
     required this.steps,
     required this.waterMl,
@@ -32,9 +37,12 @@ class StarterPlan {
 /// writes the plan in the coach's voice; this rule-based version gives the
 /// same structure offline and is the fallback.
 StarterPlan generatePlan(UserProfile p) {
-  final g = p.recommendedGoals();
+  final safety = safetyLimitsFor(p);
+  // Hard floors: never below the minimum intake, never faster than the
+  // maximum weekly loss, no deficit when screening says so.
+  final g = applySafety(p.recommendedGoals(), p, safety);
   final t = p.targetAreas.toSet();
-  final losing = p.goal == FitnessGoal.loseFat || p.goal == FitnessGoal.competitionPrep;
+  final losing = (p.goal == FitnessGoal.loseFat || p.goal == FitnessGoal.competitionPrep) && !safety.noDeficit;
 
   final steps = switch (p.goal) {
     FitnessGoal.competitionPrep => 12000,
@@ -97,20 +105,27 @@ StarterPlan generatePlan(UserProfile p) {
     if (p.experience == Experience.beginner && !glutes) 'prog_full_body',
   ];
 
+  final weeklyLoss = (p.tdee - g.kcal) * 7 / kcalPerKgFat;
   final strategy = <String>[
-    switch (p.goal) {
-      FitnessGoal.loseFat =>
-        'Eat ${g.kcal.round()} kcal (about ${(p.tdee - g.kcal).round()} below maintenance) – aim to lose 0.5–1 % of body weight a week.',
-      FitnessGoal.competitionPrep =>
-        'Prep deficit of ${g.kcal.round()} kcal with very high protein; we adjust weekly from photos, not just the scale.',
-      FitnessGoal.recomposition =>
-        'Eat close to maintenance (${g.kcal.round()} kcal), train hard and progressively: waist down, strength up, scale stable.',
-      FitnessGoal.leanGain =>
-        'Small surplus (${g.kcal.round()} kcal) to gain ~0.25–0.5 % a week – mostly muscle, minimal fat.',
-      FitnessGoal.bulk =>
-        'Surplus of ${g.kcal.round()} kcal for maximum muscle and strength; we watch waist to keep fat gain in check.',
-      FitnessGoal.maintain => 'Eat around maintenance (${g.kcal.round()} kcal) and focus on performance and shape.',
-    },
+    ...safety.notes,
+    if (safety.noDeficit && (p.goal == FitnessGoal.loseFat || p.goal == FitnessGoal.competitionPrep))
+      'Eat around maintenance (${g.kcal.round()} kcal) and focus on strength, energy and habits – not the scale.'
+    else
+      switch (p.goal) {
+        FitnessGoal.loseFat =>
+          'Eat ${g.kcal.round()} kcal (about ${(p.tdee - g.kcal).round()} below maintenance) – about '
+              '${weeklyLoss.toStringAsFixed(1)} kg a week, never more than ${safety.maxWeeklyLossKg.toStringAsFixed(1)} kg.',
+        FitnessGoal.competitionPrep =>
+          'Prep deficit of ${g.kcal.round()} kcal with very high protein (never below ${safety.minKcal.round()} kcal or '
+              'faster than ${safety.maxWeeklyLossKg.toStringAsFixed(1)} kg a week); we adjust weekly from photos, not just the scale.',
+        FitnessGoal.recomposition =>
+          'Eat close to maintenance (${g.kcal.round()} kcal), train hard and progressively: waist down, strength up, scale stable.',
+        FitnessGoal.leanGain =>
+          'Small surplus (${g.kcal.round()} kcal) to gain ~0.25–0.5 % a week – mostly muscle, minimal fat.',
+        FitnessGoal.bulk =>
+          'Surplus of ${g.kcal.round()} kcal for maximum muscle and strength; we watch waist to keep fat gain in check.',
+        FitnessGoal.maintain => 'Eat around maintenance (${g.kcal.round()} kcal) and focus on performance and shape.',
+      },
     'Protein ${g.protein.round()} g a day (${(g.protein / p.weightKg).toStringAsFixed(1)} g/kg) split over ${p.mealsPerDay} meals – it protects and builds muscle.',
     'Train $d× a week (${p.placeLabel}): $split. Add a rep or a little weight every week (progressive overload).',
     if (glutes) 'Glutes: 2–3 sessions a week, heavy hip thrusts and RDLs in 6–10 reps, then high-rep pump work.',
@@ -128,6 +143,7 @@ StarterPlan generatePlan(UserProfile p) {
   ];
 
   return StarterPlan(
+    safety: safety,
     goals: g,
     steps: steps,
     waterMl: ((p.weightKg * 35) / 250).round() * 250,

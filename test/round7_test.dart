@@ -8,6 +8,7 @@ import 'package:fitness_app/models/workout.dart';
 import 'package:fitness_app/screens/workouts/warm_up_screen.dart';
 import 'package:fitness_app/screens/workouts/workout_session_screen.dart';
 import 'package:fitness_app/services/label_parser.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,6 +95,29 @@ Protein l2 g
       meals.move('dinner', -1);
       meals.move('pre', -1); // already first
       expect(c.read(mealSlotsProvider).map((m) => m.id), ['pre', 'breakfast', 'mid', 'dinner', 'lunch']);
+    });
+  });
+
+  group('diary day', () {
+    test('today moves on with the date; a day the user picked stays', () async {
+      final c = await _container();
+      var now = DateTime(2026, 12, 3, 23, 59);
+      await withClock(Clock(() => now), () async {
+        final day = c.read(selectedDayProvider.notifier);
+        expect(c.read(selectedDayProvider), DateTime(2026, 12, 3));
+        now = DateTime(2026, 12, 4, 7);
+        day.catchUp();
+        expect(c.read(selectedDayProvider), DateTime(2026, 12, 4));
+        day.set(DateTime(2026, 12, 1));
+        now = DateTime(2026, 12, 5, 7);
+        day.catchUp();
+        expect(c.read(selectedDayProvider), DateTime(2026, 12, 1));
+        day.set(DateTime(2026, 12, 5));
+        now = DateTime(2026, 12, 6, 0, 0, 2);
+        day.catchUp();
+        expect(c.read(selectedDayProvider), DateTime(2026, 12, 6));
+      });
+      c.dispose();
     });
   });
 

@@ -13,6 +13,7 @@ import '../../data/demo_data.dart';
 import '../../data/providers.dart';
 import '../../models/food.dart';
 import '../../services/health_sync.dart';
+import '../../services/nutrition_safety.dart';
 import '../../services/profile_photo.dart';
 import '../onboarding/consent.dart';
 import '../onboarding/legal_texts.dart';
@@ -136,6 +137,11 @@ class SettingsScreen extends ConsumerWidget {
                 : null,
           ),
           const Divider(),
+          Padding(
+            key: const Key('privacySection'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text('Privacy', style: Theme.of(context).textTheme.titleSmall),
+          ),
           if (consent != null) ...[
             ListTile(
               leading: const Icon(Icons.verified_user_outlined),
@@ -145,6 +151,16 @@ class SettingsScreen extends ConsumerWidget {
                 'accepted ${DateFormat.yMMMd().add_Hm().format(consent.acceptedAt.toLocal())}',
               ),
             ),
+            const _HealthConsentTile(),
+            if (consent.healthData)
+              ListTile(
+                key: const Key('withdrawHealthData'),
+                leading: const Icon(Icons.health_and_safety_outlined),
+                title: const Text('Processing of my health data'),
+                subtitle: const Text('Given · tap to withdraw'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _withdrawHealthData(context, ref),
+              ),
             SwitchListTile(
               secondary: const Icon(Icons.auto_awesome_outlined),
               title: const Text('AI processing of my data and photos'),
@@ -181,8 +197,8 @@ class SettingsScreen extends ConsumerWidget {
           ),
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
-            title: const Text('Privacy Notice'),
-            onTap: () => _showText(context, 'Privacy Notice', privacyText),
+            title: const Text('Privacy Policy'),
+            onTap: () => _showText(context, 'Privacy Policy', privacyText),
           ),
           const Divider(),
           ListTile(
@@ -203,7 +219,7 @@ class SettingsScreen extends ConsumerWidget {
     MaterialPageRoute(
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(title)),
-        body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Text(text)),
+        body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: LegalText(text)),
       ),
     ),
   );
@@ -256,13 +272,14 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _editGoals(BuildContext context, WidgetRef ref, MacroGoals g) async {
-    final kcal = TextEditingController(text: g.kcal.round().toString());
-    final p = TextEditingController(text: g.protein.round().toString());
-    final c = TextEditingController(text: g.carbs.round().toString());
-    final f = TextEditingController(text: g.fat.round().toString());
+    String n(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+    final kcal = TextEditingController(text: n(g.kcal));
+    final p = TextEditingController(text: n(g.protein));
+    final c = TextEditingController(text: n(g.carbs));
+    final f = TextEditingController(text: n(g.fat));
     Widget field(TextEditingController ctl, String label) => TextField(
       controller: ctl,
-      keyboardType: TextInputType.number,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(labelText: label),
     );
     final ok = await showDialog<bool>(
@@ -285,10 +302,38 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
-    double v(TextEditingController t, double fallback) => double.tryParse(t.text) ?? fallback;
-    ref
-        .read(goalsProvider.notifier)
-        .set(MacroGoals(kcal: v(kcal, g.kcal), protein: v(p, g.protein), carbs: v(c, g.carbs), fat: v(f, g.fat)));
+    double v(TextEditingController t, double fallback) =>
+        double.tryParse(t.text.trim().replaceAll(',', '.')) ?? fallback;
+    var goals = MacroGoals(kcal: v(kcal, g.kcal), protein: v(p, g.protein), carbs: v(c, g.carbs), fat: v(f, g.fat));
+    final profile = ref.read(profileProvider);
+    final min = profile == null ? minKcalFemale : safeMinimumKcal(profile);
+    if (goals.kcal < min && context.mounted) {
+      final useSafe = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.health_and_safety_outlined),
+          title: const Text('That\'s below a safe minimum'),
+          content: Text(
+            '${goals.kcal.round()} kcal is below the safe minimum of ${min.round()} kcal for you. Eating this little '
+            'without medical supervision can harm your health and slow your progress.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep mine')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Use ${min.round()} kcal')),
+          ],
+        ),
+      );
+      if (useSafe == null) return;
+      if (useSafe) {
+        goals = MacroGoals(
+          kcal: min,
+          protein: goals.protein,
+          fat: goals.fat,
+          carbs: ((min - goals.protein * 4 - goals.fat * 9) / 4).clamp(0.0, double.infinity).roundToDouble(),
+        );
+      }
+    }
+    ref.read(goalsProvider.notifier).set(goals);
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
@@ -395,43 +440,57 @@ class _CloudTile extends ConsumerWidget {
       return ListTile(
         key: const Key('cloudSignIn'),
         leading: const Icon(Icons.cloud_off_outlined),
-        title: const Text('Cloud sync is off'),
+        title: const Text('Stored on this phone only'),
         subtitle: Text(
-          ref.watch(accountProvider).isRegistered
-              ? 'Back up your data and use it on other phones'
-              : 'Sign in with your email to back up your data and use it on other phones',
+          ref.watch(accountProvider).premium
+              ? 'Sign in to back up your data and use it on other phones'
+              : 'Your data stays on this phone. Cloud backup comes with the AI coach subscription – sign in to use it',
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SignInScreen())),
       );
     }
     final last = sync.lastSynced;
+    final backup = ref.watch(accountProvider.select((a) => a.premium));
     final status = sync.busy
         ? 'Syncing…'
         : sync.error ??
-              (last == null ? 'Waiting to sync' : 'Synced ${DateFormat.Hm().format(last)} · ${sync.user?.email ?? ''}');
+              (!backup
+                  ? 'Signed in as ${sync.user?.email ?? ''}. Your data is stored only on this phone – cloud backup '
+                        'comes with the AI coach subscription.'
+                  : last == null
+                  ? 'Waiting to sync'
+                  : 'Synced ${DateFormat.Hm().format(last)} · ${sync.user?.email ?? ''}');
     return Column(
       children: [
         ListTile(
           key: const Key('cloudStatus'),
           leading: Icon(
-            sync.error == null ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,
+            !backup
+                ? Icons.phone_iphone
+                : sync.error == null
+                ? Icons.cloud_done_outlined
+                : Icons.cloud_sync_outlined,
             color: sync.error == null ? t.colorScheme.primary : t.colorScheme.error,
           ),
-          title: const Text('Cloud sync'),
+          title: Text(backup ? 'Cloud backup' : 'Stored on this phone'),
           subtitle: Text(status),
-          trailing: IconButton(
-            key: const Key('syncNow'),
-            tooltip: 'Sync now',
-            icon: const Icon(Icons.sync),
-            onPressed: sync.busy ? null : () => ref.read(syncProvider.notifier).syncNow(),
-          ),
+          trailing: !backup
+              ? null
+              : IconButton(
+                  key: const Key('syncNow'),
+                  tooltip: 'Sync now',
+                  icon: const Icon(Icons.sync),
+                  onPressed: sync.busy ? null : () => ref.read(syncProvider.notifier).syncNow(),
+                ),
         ),
         ListTile(
           key: const Key('signOut'),
           leading: const Icon(Icons.logout),
           title: const Text('Sign out'),
-          subtitle: const Text('Your data stays in the cloud and is removed from this phone'),
+          subtitle: Text(
+            backup ? 'Your data stays in the cloud and is removed from this phone' : 'Your data stays on this phone',
+          ),
           onTap: () => _signOut(context, ref),
         ),
       ],
@@ -439,11 +498,16 @@ class _CloudTile extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final backup = ref.read(accountProvider).premium;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Sign out?'),
-        content: const Text('Your data stays safe in the cloud. Sign in again to get it back on this phone.'),
+        content: Text(
+          backup
+              ? 'Your data stays safe in the cloud. Sign in again to get it back on this phone.'
+              : 'Your data is stored only on this phone, so it stays here.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
@@ -452,7 +516,7 @@ class _CloudTile extends ConsumerWidget {
     );
     if (ok != true) return;
     try {
-      await ref.read(syncProvider.notifier).signOut();
+      if (!await ref.read(syncProvider.notifier).signOut()) return;
     } on BackendException catch (e) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
       return;
@@ -461,6 +525,87 @@ class _CloudTile extends ConsumerWidget {
     await ref.read(profilePhotoProvider.notifier).clear();
     ref.invalidate(onboardedProvider);
     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+}
+
+/// Asks, then disconnects Apple Health / Apple Watch import and withdraws
+/// that consent (logged). On iPhone the permission itself can only be
+/// switched off in the Health app, so the user is told how.
+Future<void> withdrawHealthConnection(BuildContext context, WidgetRef ref) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Disconnect Apple Health?'),
+      content: const Text(
+        'The app stops reading steps and Apple Watch workouts, and your withdrawal is saved in the consent log. '
+        'What was already imported stays in your diary until you delete it.\n\n'
+        'To remove the permission from iOS as well: Health app → your profile picture → Apps → Fitness App → '
+        'Turn Off All.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(
+          key: const Key('confirmWithdrawHealth'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Disconnect'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  await ref.read(healthSyncProvider.notifier).disconnect(withdraw: true);
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Disconnected. Consent withdrawn and logged.')));
+  }
+}
+
+Future<void> _withdrawHealthData(BuildContext context, WidgetRef ref) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Withdraw consent to process health data?'),
+      content: const Text(
+        'From now on the app stops processing your health data: Apple Health is disconnected, and logging food, '
+        'workouts, weight or check-ins asks for your consent again first. Your withdrawal is saved in the consent '
+        'log.\n\nData you already entered is not deleted by this. To erase it, use "Delete all data" below.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(
+          key: const Key('confirmWithdrawHealthData'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Withdraw'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  await ref.read(healthSyncProvider.notifier).disconnect();
+  ref.read(accountProvider.notifier).withdrawHealthData();
+}
+
+/// Settings → Privacy: the Apple Health / Apple Watch consent, with a way
+/// to withdraw it at any time.
+class _HealthConsentTile extends ConsumerWidget {
+  const _HealthConsentTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final connected = ref.watch(healthSyncProvider).connected;
+    return ListTile(
+      key: const Key('healthConsentTile'),
+      leading: const Icon(Icons.watch_outlined),
+      title: const Text('Apple Health & Apple Watch'),
+      subtitle: Text(connected ? 'Connected · steps and watch workouts are read' : 'Not connected · nothing is read'),
+      trailing: connected
+          ? TextButton(
+              key: const Key('withdrawHealthLink'),
+              onPressed: () => withdrawHealthConnection(context, ref),
+              child: const Text('Withdraw'),
+            )
+          : null,
+    );
   }
 }
 
@@ -509,13 +654,13 @@ class _HealthTile extends ConsumerWidget {
             messenger.showSnackBar(
               SnackBar(content: Text(n == 0 ? 'Up to date' : '$n new workout${n == 1 ? '' : 's'} imported')),
             );
-          } else {
-            sync.disconnect();
+          } else if (context.mounted) {
+            await withdrawHealthConnection(context, ref);
           }
         },
         itemBuilder: (_) => const [
           PopupMenuItem(value: 'now', child: Text('Import now')),
-          PopupMenuItem(value: 'off', child: Text('Stop importing')),
+          PopupMenuItem(value: 'off', child: Text('Disconnect and withdraw consent')),
         ],
       ),
     );

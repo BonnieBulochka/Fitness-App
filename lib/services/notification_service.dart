@@ -4,6 +4,11 @@ import 'package:timezone/timezone.dart' as tz;
 
 /// Schedules the "rest is over" banner. A scheduled local notification fires
 /// even when the app is in the background or the phone is locked.
+const signUpReminderTitle = 'Your progress is only on this phone';
+const signUpReminderBody =
+    'If your phone is lost, broken or reset, what you logged may be gone for good. Create a free account – '
+    'with the AI coach subscription it is also backed up in the cloud.';
+
 class NotificationService {
   NotificationService._();
   static final instance = NotificationService._();
@@ -13,6 +18,7 @@ class NotificationService {
   static const _restSoonId = 1002;
   static const _checkInId = 2001;
   static const _coachId = 3001;
+  static const _signUpId = 4001;
   bool _ready = false;
 
   Future<void> init() async {
@@ -140,6 +146,26 @@ class NotificationService {
   Future<void> cancelWeeklyCheckIn() => _guard(() async {
     await init();
     await _plugin.cancel(id: _checkInId);
+  });
+
+  /// Guests: every week, a reminder that their data exists only on this
+  /// phone. [first] is when it fires first; then the same weekday and time.
+  Future<void> scheduleSignUpReminder(DateTime first) => _guard(() async {
+    await init();
+    await _plugin.zonedSchedule(
+      id: _signUpId,
+      scheduledDate: tz.TZDateTime.from(first.toUtc(), tz.UTC),
+      notificationDetails: _remindersDetails,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+      title: signUpReminderTitle,
+      body: signUpReminderBody,
+    );
+  });
+
+  Future<void> cancelSignUpReminder() => _guard(() async {
+    await init();
+    await _plugin.cancel(id: _signUpId);
   });
 
   Future<void> showCoachReply(String preview) => _guard(() async {

@@ -10,11 +10,14 @@ import '../services/profile_photo.dart';
 
 /// What a free account adds to the guest app.
 const accountFeatures = <(IconData, String, String)>[
-  (Icons.photo_camera_front_outlined, 'Weekly check-ins', 'Photos, weight and measurements with a reminder'),
-  (Icons.insights_outlined, 'Progress reports', 'Charts and PDF reports of your progress'),
+  (Icons.insights_outlined, 'Progress reports', 'PDF reports and a weekly check-in reminder'),
   (Icons.psychology_outlined, 'AI coach', 'Personal feedback on every check-in'),
   (Icons.auto_awesome, 'AI food scanning', 'Snap your plate and get the calories'),
-  (Icons.cloud_done_outlined, 'Backup and sync', 'Your data safe in the cloud and on every phone'),
+  (
+    Icons.cloud_done_outlined,
+    'Backup and sync',
+    'With the AI coach subscription: your data safe in the cloud and on every phone',
+  ),
 ];
 
 /// The list of account features, used on locked screens and in the
@@ -76,7 +79,7 @@ class RequiresRegistration extends ConsumerWidget {
               Text('One more step to use $feature', textAlign: TextAlign.center, style: t.textTheme.titleMedium),
               const SizedBox(height: 8),
               const Text(
-                'Please accept the current Terms, Privacy Notice and the data and photo consents.',
+                'Please accept the current Terms, Privacy Policy and the data and photo consents.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
@@ -162,7 +165,12 @@ Future<void> showSignUpPrompt(BuildContext context) => showDialog<void>(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('You can log food and workouts as a guest. Create an account to also get:'),
+          Text(
+            'You can use the app as a guest, but everything you log is stored only on this phone: if it is '
+            'lost, broken or reset, your data may be gone for good.',
+          ),
+          SizedBox(height: 8),
+          Text('Create a free account to also get:'),
           SizedBox(height: 8),
           AccountFeatureList(),
         ],

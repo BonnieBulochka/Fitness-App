@@ -57,6 +57,32 @@ enum DietStyle { omnivore, pescatarian, vegetarian, vegan, other }
 
 /// Answers from the onboarding questionnaire. Everything the AI coach needs
 /// to build a programme and set macros.
+/// Screening before a nutrition plan.
+enum Pregnancy {
+  no('No'),
+  pregnant('Pregnant'),
+  breastfeeding('Breastfeeding'),
+  trying('Trying to conceive');
+
+  const Pregnancy(this.label);
+  final String label;
+}
+
+/// Medical conditions that change what a safe plan looks like.
+enum Condition {
+  diabetes('Diabetes (type 1 or 2)'),
+  kidney('Kidney disease'),
+  heart('Heart disease'),
+  bloodPressure('High blood pressure'),
+  thyroid('Thyroid condition'),
+  gi('Digestive condition (e.g. IBD, coeliac)'),
+  medication('Medication that affects appetite or weight'),
+  other('Other');
+
+  const Condition(this.label);
+  final String label;
+}
+
 class UserProfile {
   final FitnessGoal goal;
   final Sex sex;
@@ -85,6 +111,14 @@ class UserProfile {
   final String injuries;
   final String notes;
 
+  /// Safety screening. [screened] is false for profiles made before it
+  /// existed: the plan then stays at a cautious default until it's answered.
+  final bool screened;
+  final Pregnancy pregnancy;
+  final bool eatingDisorderHistory;
+  final List<Condition> conditions;
+  final String conditionsOther;
+
   const UserProfile({
     required this.goal,
     required this.sex,
@@ -107,7 +141,15 @@ class UserProfile {
     this.allergies = '',
     this.injuries = '',
     this.notes = '',
+    this.screened = false,
+    this.pregnancy = Pregnancy.no,
+    this.eatingDisorderHistory = false,
+    this.conditions = const [],
+    this.conditionsOther = '',
   });
+
+  /// Body mass index.
+  double get bmi => weightKg / ((heightCm / 100) * (heightCm / 100));
 
   /// Mifflin–St Jeor.
   double get bmr =>
@@ -169,6 +211,11 @@ class UserProfile {
     'allergies': allergies,
     'injuries': injuries,
     'notes': notes,
+    'screened': screened,
+    'pregnancy': pregnancy.name,
+    'eatingDisorderHistory': eatingDisorderHistory,
+    'conditions': conditions.map((c) => c.name).toList(),
+    'conditionsOther': conditionsOther,
   };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
@@ -193,5 +240,10 @@ class UserProfile {
     allergies: j['allergies'] as String? ?? '',
     injuries: j['injuries'] as String? ?? '',
     notes: j['notes'] as String? ?? '',
+    screened: j['screened'] as bool? ?? false,
+    pregnancy: Pregnancy.values.asNameMap()[j['pregnancy']] ?? Pregnancy.no,
+    eatingDisorderHistory: j['eatingDisorderHistory'] as bool? ?? false,
+    conditions: [for (final c in (j['conditions'] as List? ?? const [])) ?Condition.values.asNameMap()[c]],
+    conditionsOther: j['conditionsOther'] as String? ?? '',
   );
 }

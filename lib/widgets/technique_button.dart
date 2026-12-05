@@ -41,6 +41,19 @@ Future<String?> bundledTechniqueVideo(Exercise e, {bool bonnie = false}) async {
   return null;
 }
 
+/// Bonnie's own technique clip, if one is produced for this exercise. When
+/// there is one, the viewer shows only that clip, without the mannequin.
+Future<String?> bonnieTechniqueVideo(Exercise e) async {
+  try {
+    final assets = (await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets().toSet();
+    for (final id in {e.id, e.demoId}) {
+      final path = 'assets/technique/${id}_bonnie.mp4';
+      if (assets.contains(path)) return path;
+    }
+  } catch (_) {}
+  return null;
+}
+
 /// Instructions, set-up scenarios and the tempo cue.
 class TechniqueNotes extends StatelessWidget {
   const TechniqueNotes({super.key, required this.exercise});
@@ -105,7 +118,40 @@ class TechniqueView extends ConsumerWidget {
   final bool showAvatarSwitch;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => FutureBuilder<String?>(
+    future: bonnieTechniqueVideo(exercise),
+    builder: (context, snap) {
+      if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+      final clip = snap.data;
+      return clip == null ? _withSwitch(context, ref) : _bonnieOnly(context, clip);
+    },
+  );
+
+  /// Bonnie's AI-generated clip only: no mannequin, no switch.
+  Widget _bonnieOnly(BuildContext context, String clip) {
+    final t = Theme.of(context);
+    return Column(
+      key: const Key('bonnieOnlyTechnique'),
+      children: [
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              color: t.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            padding: const EdgeInsets.all(8),
+            child: ExerciseVideo(asset: clip),
+          ),
+        ),
+        if (musclesFor(exercise.id, exercise.demoId) case final m?) ...[
+          const SizedBox(height: 6),
+          MuscleLegend(targets: m),
+        ],
+      ],
+    );
+  }
+
+  Widget _withSwitch(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context);
     final bonnie = ref.watch(bonnieDemoProvider);
     return Column(

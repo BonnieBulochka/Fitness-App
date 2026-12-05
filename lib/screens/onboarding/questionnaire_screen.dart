@@ -10,7 +10,7 @@ import '../../theme.dart';
 import '../../widgets/technique_button.dart';
 import '../settings/check_in_day.dart';
 
-enum _Step { goal, body, measurements, activity, basicsResult, targets, recovery, training, nutrition, plan }
+enum _Step { goal, body, measurements, activity, safety, basicsResult, targets, recovery, training, nutrition, plan }
 
 /// Two questionnaires in one screen:
 /// * basics (at registration): goal, body, measurements, activity – what
@@ -37,9 +37,10 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           _Step.recovery,
           _Step.training,
           _Step.nutrition,
+          _Step.safety,
           _Step.plan,
         ]
-      : const [_Step.goal, _Step.body, _Step.measurements, _Step.activity, _Step.basicsResult];
+      : const [_Step.goal, _Step.body, _Step.measurements, _Step.activity, _Step.safety, _Step.basicsResult];
   int get _count => _steps.length;
   _Step get _step => _steps[_page];
   final _sexOther = TextEditingController();
@@ -73,6 +74,13 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   final _injuries = TextEditingController();
   final _notes = TextEditingController();
 
+  // Safety screening: unanswered until the user chooses.
+  Pregnancy? _pregnancy;
+  bool? _edHistory;
+  final _conditions = <Condition>{};
+  bool? _hasConditions;
+  final _conditionsOther = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -105,6 +113,13 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       _allergies.text = p.allergies;
       _injuries.text = p.injuries;
       _notes.text = p.notes;
+      if (p.screened) {
+        _pregnancy = p.pregnancy;
+        _edHistory = p.eatingDisorderHistory;
+        _conditions.addAll(p.conditions);
+        _hasConditions = p.conditions.isNotEmpty;
+        _conditionsOther.text = p.conditionsOther;
+      }
     }
   }
 
@@ -139,13 +154,24 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       allergies: _allergies.text.trim(),
       injuries: _injuries.text.trim(),
       notes: _notes.text.trim(),
+      screened: _screened,
+      pregnancy: _sex == Sex.male ? Pregnancy.no : _pregnancy ?? Pregnancy.no,
+      eatingDisorderHistory: _edHistory ?? false,
+      conditions: _hasConditions == true ? _conditions.toList() : const [],
+      conditionsOther: _conditions.contains(Condition.other) ? _conditionsOther.text.trim() : '',
     );
   }
+
+  bool get _screened =>
+      (_sex == Sex.male || _pregnancy != null) &&
+      _edHistory != null &&
+      (_hasConditions == false || (_hasConditions == true && _conditions.isNotEmpty));
 
   String? get _blocker => switch (_step) {
     _Step.goal when _goal == null => 'Choose your goal',
     _Step.body when int.tryParse(_age.text) == null || _d(_height) == null || _d(_weight) == null =>
       'Enter your age, height and weight',
+    _Step.safety when !_screened => 'Please answer each question – it keeps your plan safe',
     _ => null,
   };
 
@@ -275,6 +301,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
                         _Step.body => _bodyPage(),
                         _Step.measurements => _measurementsPage(),
                         _Step.activity => _activityPage(),
+                        _Step.safety => _safetyPage(),
                         _Step.basicsResult => _basicsResultPage(t),
                         _Step.targets => _targetsPage(),
                         _Step.recovery => _recoveryPage(),
@@ -361,12 +388,25 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     );
   }
 
-  Widget _chips<T>(List<T> values, T selected, String Function(T) label, ValueChanged<T> onSelected) => Wrap(
+  /// [selectedOverride] lets nothing be selected yet (unanswered questions).
+  Widget _chips<T>(
+    List<T> values,
+    T selected,
+    String Function(T) label,
+    ValueChanged<T> onSelected, {
+    T? selectedOverride,
+    String? keyPrefix,
+  }) => Wrap(
     spacing: 8,
     runSpacing: 8,
     children: [
       for (final v in values)
-        ChoiceChip(label: Text(label(v)), selected: v == selected, onSelected: (_) => setState(() => onSelected(v))),
+        ChoiceChip(
+          key: keyPrefix == null ? null : Key('${keyPrefix}_$v'),
+          label: Text(label(v)),
+          selected: keyPrefix == null ? v == selected : v == selectedOverride,
+          onSelected: (_) => setState(() => onSelected(v)),
+        ),
     ],
   );
 
@@ -443,6 +483,116 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     ),
   ]);
 
+  Widget _yesNo(Key key, bool? value, ValueChanged<bool> onChanged) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: SegmentedButton<bool>(
+      key: key,
+      emptySelectionAllowed: true,
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: false, label: Text('No')),
+        ButtonSegment(value: true, label: Text('Yes')),
+      ],
+      selected: {?value},
+      onSelectionChanged: (v) {
+        if (v.isNotEmpty) setState(() => onChanged(v.first));
+      },
+    ),
+  );
+
+  Widget _safetyPage() {
+    final t = Theme.of(context).textTheme;
+    return _section(
+      'Your health and safety',
+      'A few private questions so we never suggest a plan that could harm you. Your answers stay on this phone '
+          'unless you have cloud backup.',
+      [
+        if (_sex != Sex.male) ...[
+          Text('Are you pregnant, breastfeeding or trying to conceive?', style: t.titleSmall),
+          const SizedBox(height: 8),
+          _chips(
+            Pregnancy.values,
+            _pregnancy ?? Pregnancy.values.first,
+            (p) => p.label,
+            (v) => _pregnancy = v,
+            selectedOverride: _pregnancy,
+            keyPrefix: 'preg',
+          ),
+          const SizedBox(height: 16),
+        ],
+        Text('Have you ever had an eating disorder (e.g. anorexia, bulimia, binge eating)?', style: t.titleSmall),
+        const SizedBox(height: 8),
+        _yesNo(const Key('edHistory'), _edHistory, (v) => _edHistory = v),
+        Text('Do you have a medical condition that affects diet or exercise?', style: t.titleSmall),
+        const SizedBox(height: 8),
+        _yesNo(const Key('hasConditions'), _hasConditions, (v) {
+          _hasConditions = v;
+          if (!v) _conditions.clear();
+        }),
+        if (_hasConditions == true) ...[
+          for (final c in Condition.values)
+            CheckboxListTile(
+              key: Key('cond_${c.name}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _conditions.contains(c),
+              title: Text(c.label),
+              onChanged: (v) => setState(() => v! ? _conditions.add(c) : _conditions.remove(c)),
+            ),
+          if (_conditions.contains(Condition.other))
+            TextField(
+              controller: _conditionsOther,
+              decoration: const InputDecoration(labelText: 'Which condition?'),
+            ),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          'This app gives general fitness guidance, not medical advice. If anything here applies to you, check your '
+          'plan with a doctor or dietitian.',
+          style: t.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  /// The safety notes on top of a plan.
+  Widget _safetyNotes(StarterPlan plan, ThemeData t) {
+    if (!plan.safety.limited) return const SizedBox.shrink();
+    return Card(
+      key: const Key('safetyNotes'),
+      color: t.colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.health_and_safety, color: t.colorScheme.onTertiaryContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    plan.safety.seeProfessional
+                        ? 'Please check this plan with your doctor'
+                        : 'Adjusted for your safety',
+                    style: t.textTheme.titleSmall?.copyWith(color: t.colorScheme.onTertiaryContainer),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final n in plan.safety.notes)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('• $n', style: TextStyle(color: t.colorScheme.onTertiaryContainer)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _basicsResultPage(ThemeData t) {
     final p = _profile;
     if (p == null) return const SizedBox();
@@ -457,6 +607,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       ),
     );
     return _section('Your daily targets', '${p.goal.label} · maintenance ≈ ${p.tdee.round()} kcal', [
+      _safetyNotes(plan, t),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -662,6 +813,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     );
     final routines = ref.watch(routinesProvider);
     return _section('Your starting plan', '${p.goal.label} · ${p.trainingDaysPerWeek} training days a week', [
+      _safetyNotes(plan, t),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(20),

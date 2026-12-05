@@ -40,6 +40,11 @@ class SyncController extends Notifier<SyncStatus> {
 
   Backend get _backend => ref.read(backendProvider);
 
+  /// Cloud backup comes with the AI coach subscription. Without it,
+  /// everything stays on this phone (guests, and registered users who
+  /// don't subscribe).
+  bool get backup => ref.read(accountProvider).premium;
+
   @override
   SyncStatus build() {
     final store = ref.read(localStoreProvider);
@@ -47,7 +52,8 @@ class SyncController extends Notifier<SyncStatus> {
     store.onChanged = (key) async {
       if (!SyncEngine.syncable(key)) return;
       await _engine.noteLocalWrite(key);
-      _schedule();
+      // Without the subscription only the consent log goes to the server.
+      if (backup || key == 'consent_log' || key == 'account') _schedule();
     };
     final sub = _backend.userChanges.listen((u) {
       if (u?.id == state.user?.id) return;
@@ -80,7 +86,7 @@ class SyncController extends Notifier<SyncStatus> {
     if (!state.signedIn || state.busy) return;
     state = state.copyWith(busy: true);
     try {
-      final changed = await _engine.sync();
+      final changed = await _engine.sync(backup: backup);
       if (changed.isNotEmpty) ref.read(accountProvider.notifier).reloadAll();
       _followCloudEmail();
       state = state.copyWith(busy: false, lastSynced: DateTime.now());
@@ -131,9 +137,17 @@ class SyncController extends Notifier<SyncStatus> {
   }
 
   /// Sends what's pending, then signs out and removes this account's data
-  /// from the phone (it stays in the cloud).
-  Future<void> signOut() async {
+  /// from the phone (it stays in the cloud). Without the subscription the
+  /// data exists only here, so it is kept: returns false then.
+  Future<bool> signOut() async {
     _debounce?.cancel();
+    if (!backup) {
+      await _engine.pushConsent().catchError((_) {});
+      await _backend.signOut();
+      await _engine.reset();
+      state = SyncStatus(enabled: state.enabled);
+      return false;
+    }
     await syncNow();
     if (state.error != null || _engine.hasPending) {
       throw const BackendException('Some changes have not reached the cloud yet. Connect to the internet first.');
@@ -142,6 +156,7 @@ class SyncController extends Notifier<SyncStatus> {
     await ref.read(localStoreProvider).clearAll();
     ref.read(accountProvider.notifier).reloadAll();
     state = SyncStatus(enabled: state.enabled);
+    return true;
   }
 
   /// Deletes the account everywhere: the withdrawal of every consent is

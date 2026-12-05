@@ -65,7 +65,7 @@ class WelcomeScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(
                 'As a guest you can log food, workouts and cardio, and use recipes and the exercise library. '
-                'Weekly check-ins, reports, the AI coach and AI food scanning need a free account.',
+                'Reports, the AI coach and AI food scanning need a free account. What you enter is stored on this phone.',
                 textAlign: TextAlign.center,
                 style: t.textTheme.bodySmall,
               ),

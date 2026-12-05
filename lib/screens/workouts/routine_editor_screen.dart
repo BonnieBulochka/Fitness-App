@@ -5,6 +5,7 @@ import '../../data/providers.dart';
 import '../../models/workout.dart';
 import '../../widgets/technique_button.dart';
 import 'exercise_library_screen.dart';
+import '../../services/decimal_input.dart';
 
 class RoutineEditorScreen extends ConsumerStatefulWidget {
   const RoutineEditorScreen({super.key, this.routine});
@@ -173,16 +174,17 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                               min: 1,
                               onChanged: (v) => setState(() => _items[i] = item.copyWith(sets: v)),
                             ),
-                            if (!ex.timed)
+                            if (!item.isTimed(ex))
                               _Stepper(
                                 label: 'Reps',
                                 value: item.reps ?? 10,
                                 min: 1,
                                 onChanged: (v) => setState(() => _items[i] = item.copyWith(reps: v)),
                               ),
-                            if (ex.timed)
+                            if (item.isTimed(ex))
                               _Stepper(
-                                label: 'Seconds',
+                                key: Key('seconds_$i'),
+                                label: 'Hold (s)',
                                 value: item.durationSeconds ?? 45,
                                 min: 5,
                                 step: 5,
@@ -194,6 +196,36 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                               min: 0,
                               step: 15,
                               onChanged: (v) => setState(() => _items[i] = item.copyWith(restSeconds: v)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            if (!ex.timed)
+                              SegmentedButton<bool>(
+                                key: Key('mode_$i'),
+                                showSelectedIcon: false,
+                                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                                segments: const [
+                                  ButtonSegment(value: false, label: Text('Reps')),
+                                  ButtonSegment(value: true, label: Text('Time')),
+                                ],
+                                selected: {item.isTimed(ex)},
+                                onSelectionChanged: (v) => setState(
+                                  () => _items[i] = v.first
+                                      ? item.copyWith(durationSeconds: item.durationSeconds ?? 30)
+                                      : item.asReps(),
+                                ),
+                              ),
+                            if (!ex.timed) const SizedBox(width: 12),
+                            SizedBox(
+                              width: 120,
+                              child: _WeightField(
+                                key: Key('weight_$i'),
+                                value: item.weightKg,
+                                onChanged: (kg) => setState(() => _items[i] = _items[i].withWeight(kg)),
+                              ),
                             ),
                           ],
                         ),
@@ -210,8 +242,46 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   }
 }
 
+/// Working weight in kg, decimals allowed (comma or point). Empty: none.
+class _WeightField extends StatefulWidget {
+  const _WeightField({super.key, required this.value, required this.onChanged});
+
+  final double? value;
+  final ValueChanged<double?> onChanged;
+
+  @override
+  State<_WeightField> createState() => _WeightFieldState();
+}
+
+class _WeightFieldState extends State<_WeightField> {
+  late final _c = TextEditingController(text: _fmt(widget.value));
+
+  static String _fmt(double? v) => v == null ? '' : (v == v.roundToDouble() ? '${v.round()}' : '$v');
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _c,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    decoration: const InputDecoration(labelText: 'Weight', suffixText: 'kg', isDense: true),
+    onChanged: (t) => widget.onChanged(parseDecimal(t)),
+  );
+}
+
 class _Stepper extends StatelessWidget {
-  const _Stepper({required this.label, required this.value, required this.onChanged, this.min = 0, this.step = 1});
+  const _Stepper({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.step = 1,
+  });
 
   final String label;
   final int value;

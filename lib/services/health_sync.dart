@@ -58,18 +58,25 @@ class HealthSyncNotifier extends Notifier<HealthLink> {
   }
 
   /// Asks for access (once), remembers it and imports straight away.
-  Future<bool> connect() async {
+  Future<bool> connect({String source = 'health connection'}) async {
     final ok = await HealthService.instance.connect();
     if (!ok) return false;
+    ref.read(accountProvider.notifier).setHealthConnection(true, source: source);
     _save(HealthLink(connected: true, lastRun: state.lastRun, seen: state.seen));
     _startTimer();
     await run();
     return true;
   }
 
-  void disconnect() {
+  /// Stops importing. With [withdraw] the consent is withdrawn too (and
+  /// logged), and the permission is given back where the platform allows.
+  Future<void> disconnect({bool withdraw = false, String source = 'settings – privacy'}) async {
     _timer?.cancel();
     _save(HealthLink(seen: state.seen));
+    if (withdraw) {
+      ref.read(accountProvider.notifier).setHealthConnection(false, source: source);
+      await HealthService.instance.revoke();
+    }
   }
 
   /// Imports steps for yesterday and today and new watch cardio from the

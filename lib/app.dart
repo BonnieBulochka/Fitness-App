@@ -85,6 +85,31 @@ Future<void> syncCheckInReminder(WidgetRef ref) async {
   }
 }
 
+/// Guests who log data get a weekly reminder that it lives only on this
+/// phone; it stops once they register.
+Future<void> syncSignUpReminder(WidgetRef ref) async {
+  final a = ref.read(accountProvider);
+  final n = NotificationService.instance;
+  final store = ref.read(localStoreProvider);
+  if (a.isRegistered || !a.hasDataConsent) {
+    if (store.readObject(signUpReminderKey) != null) {
+      store.writeObject(signUpReminderKey, null);
+      await n.cancelSignUpReminder();
+    }
+    return;
+  }
+  // Scheduled once (two days later at 19:00, then weekly), not pushed back
+  // every time the app opens.
+  if (store.readObject(signUpReminderKey) != null) return;
+  final now = DateTime.now();
+  final first = DateTime(now.year, now.month, now.day + 2, 19);
+  store.writeObject(signUpReminderKey, {'first': first.toIso8601String()});
+  await n.requestPermission();
+  await n.scheduleSignUpReminder(first);
+}
+
+const signUpReminderKey = 'signup_reminder';
+
 const signUpPromptKey = 'signup_nudge';
 const signUpPromptEvery = Duration(days: 3);
 
@@ -106,6 +131,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ref.read(coachControllerProvider).reviewPendingCheckIn();
       ref.read(healthSyncProvider.notifier).run();
       _maybePromptSignUp();
+      syncSignUpReminder(ref);
     });
   }
 
@@ -124,6 +150,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    // Registering (or giving the data consent) starts or stops the reminder.
+    ref.listen(accountProvider.select((a) => (a.isRegistered, a.hasDataConsent)), (_, _) => syncSignUpReminder(ref));
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(

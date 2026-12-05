@@ -67,7 +67,7 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
     Widget num(TextEditingController c, String label) => Expanded(
       child: TextFormField(
         controller: c,
-        keyboardType: TextInputType.number,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(labelText: label),
       ),
     );

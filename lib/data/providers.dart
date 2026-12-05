@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+
 import 'dart:math';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/account.dart';
@@ -110,7 +115,7 @@ class AccountNotifier extends Notifier<Account> {
     _set(Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium));
   }
 
-  /// First launch: the Terms and the Privacy Notice are accepted (guests
+  /// First launch: the Terms and the Privacy Policy are accepted (guests
   /// too). Data and photo consents are asked when they are first needed.
   void acceptTerms({String source = 'first launch'}) {
     final before = state.consent;
@@ -120,6 +125,7 @@ class AccountNotifier extends Notifier<Account> {
       acceptedAt: DateTime.now().toUtc(),
       healthData: before?.healthData ?? false,
       photos: before?.photos ?? false,
+      healthConnection: before?.healthConnection ?? false,
       aiProcessing: before?.aiProcessing ?? false,
       marketing: before?.marketing ?? false,
     );
@@ -158,6 +164,40 @@ class AccountNotifier extends Notifier<Account> {
         ),
       );
     }
+  }
+
+  /// Records the Apple Health / Health Connect permission in the consent
+  /// log ([granted] when connecting, false when the user withdraws it).
+  /// A withdrawal is always logged, even for a link made before this
+  /// consent was recorded.
+  void setHealthConnection(bool granted, {required String source}) {
+    final c = state.consent;
+    if (c == null) return;
+    if (!granted && !c.healthConnection) {
+      ref
+          .read(consentLogProvider.notifier)
+          .append(
+            ConsentLogEntry(
+              id: newId('consent'),
+              at: DateTime.now().toUtc(),
+              purpose: ConsentPurpose.healthConnection,
+              granted: false,
+              version: c.privacyVersion,
+              source: source,
+              subject: state.email,
+            ),
+          );
+      return;
+    }
+    updateConsent(c.copyWith(healthConnection: granted), source: source);
+  }
+
+  /// Withdraws the consent to process health data: tracking stops until it
+  /// is given again. The Health connection goes with it.
+  void withdrawHealthData({String source = 'settings – privacy'}) {
+    final c = state.consent;
+    if (c == null || !c.healthData) return;
+    updateConsent(c.copyWith(healthData: false, healthConnection: false), source: source);
   }
 
   /// PoC stand-in for RevenueCat purchase / restore.
@@ -397,10 +437,42 @@ class MealClipboardNotifier extends Notifier<CopiedMeal?> {
 
 final mealClipboardProvider = NotifierProvider<MealClipboardNotifier, CopiedMeal?>(MealClipboardNotifier.new);
 
+/// The day shown in the diary. While it shows today it moves on by itself
+/// at midnight and when the app comes back after a new day started; a day
+/// the user picked stays put.
 class SelectedDayNotifier extends Notifier<DateTime> {
+  Timer? _midnight;
+  bool _onToday = true;
+
   @override
-  DateTime build() => dateOnly(DateTime.now());
-  void set(DateTime day) => state = dateOnly(day);
+  DateTime build() {
+    final life = AppLifecycleListener(onResume: catchUp);
+    ref.onDispose(() {
+      _midnight?.cancel();
+      life.dispose();
+    });
+    _armMidnight();
+    return dateOnly(clock.now());
+  }
+
+  void set(DateTime day) {
+    state = dateOnly(day);
+    _onToday = state == dateOnly(clock.now());
+  }
+
+  /// Moves to the new today if the diary was showing "today".
+  void catchUp() {
+    final today = dateOnly(clock.now());
+    if (_onToday && state != today) state = today;
+    _armMidnight();
+  }
+
+  void _armMidnight() {
+    _midnight?.cancel();
+    final now = clock.now();
+    final next = DateTime(now.year, now.month, now.day + 1, 0, 0, 1);
+    _midnight = Timer(next.difference(now), catchUp);
+  }
 }
 
 final selectedDayProvider = NotifierProvider<SelectedDayNotifier, DateTime>(SelectedDayNotifier.new);

@@ -41,6 +41,7 @@ class SyncEngine {
     'health_link',
     'profile_photo',
     'signup_nudge',
+    'signup_reminder',
   };
   static final _keyPattern = RegExp(r'^[a-z][a-z0-9_]{0,39}$');
 
@@ -66,9 +67,18 @@ class SyncEngine {
 
   /// Runs one sync round. Returns the keys whose local copy changed, so the
   /// app can reload them.
-  Future<Set<String>> sync() async {
+  ///
+  /// Without [backup] (no AI coach subscription on this phone) the data
+  /// stays on the phone: only the consent log is sent, and the cloud copy
+  /// of the account is checked in case the subscription was bought on
+  /// another phone, in which case the full sync runs.
+  Future<Set<String>> sync({bool backup = true}) async {
     if (backend.currentUser == null) return {};
     final remote = await backend.fetchDocs();
+    if (!backup && !_cloudHasBackup(remote)) {
+      await pushConsent();
+      return {};
+    }
     final meta = _meta;
     final changed = <String>{};
     final put = <RemoteDoc>[];
@@ -159,13 +169,35 @@ class SyncEngine {
     return changed;
   }
 
+  /// The cloud copy of the account has the AI coach subscription.
+  static bool _cloudHasBackup(List<RemoteDoc> remote) {
+    for (final r in remote) {
+      if (r.key != 'account') continue;
+      try {
+        return (jsonDecode(r.json) as Map)['premium'] == true;
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  }
+
   /// Sends consent log lines the server doesn't have yet.
   Future<void> pushConsent() async {
     final sent = {...(jsonDecode(store.readRaw(_sentConsentKey) ?? '[]') as List).cast<String>()};
     final log = store.readList('consent_log').map(ConsentLogEntry.fromJson).where((e) => !sent.contains(e.id));
-    final batch = log.toList();
+    var batch = log.toList();
     if (batch.isEmpty) return;
-    await backend.appendConsent(batch);
+    try {
+      await backend.appendConsent(batch);
+    } catch (_) {
+      // A server not yet migrated for a newer purpose refuses the batch:
+      // send the rest now, the newer lines on a later sync.
+      final older = batch.where((e) => e.purpose != ConsentPurpose.healthConnection).toList();
+      if (older.length == batch.length) rethrow;
+      if (older.isNotEmpty) await backend.appendConsent(older);
+      batch = older;
+    }
     sent.addAll(batch.map((e) => e.id));
     await store.writeRaw(_sentConsentKey, jsonEncode(sent.toList()));
   }

@@ -8,8 +8,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/providers.dart';
 import '../../models/progress.dart';
+import '../onboarding/consent.dart';
 import '../../services/coach_controller.dart';
 import '../../services/health_service.dart';
+import '../../services/health_sync.dart';
 
 class CheckInFormScreen extends ConsumerStatefulWidget {
   const CheckInFormScreen({super.key, this.existing});
@@ -79,6 +81,9 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
   double? _n(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.'));
 
   Future<void> _pickPhoto(PhotoPose pose) async {
+    // Progress photos need their own consent (guests too); they stay on this phone.
+    if (!await ensureDataConsent(context, ref, source: 'progress photo', photos: true)) return;
+    if (!mounted) return;
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -123,7 +128,7 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
   Future<void> _importActivity() async {
     setState(() => _loadingHealth = true);
     try {
-      final ok = await HealthService.instance.connect();
+      final ok = await ref.read(healthSyncProvider.notifier).connect(source: 'check-in');
       if (!ok) throw Exception('Permission not granted');
       final summary = await HealthService.instance.lastDays(7);
       setState(() => _activeKcal = summary.avgActiveKcal.roundToDouble());

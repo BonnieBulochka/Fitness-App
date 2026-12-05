@@ -146,6 +146,7 @@ class Move {
   /// each rep (holds stay high and breathe a little).
   double effortAt(double t) {
     final rep = (t * reps) % 1.0;
+    if (_liftAndHold) return _holdCurve(rep);
     final wave = (1 - math.cos(rep * 2 * math.pi)) / 2;
     return keys.length == 1 ? 0.75 + 0.25 * wave : wave;
   }
@@ -153,9 +154,27 @@ class Move {
   /// Camera angle that shows the movement best by default.
   double get defaultYaw => view == DummyView.front ? 90 : 30;
 
+  /// A hold with three keys: get into position once (keys 0 → 1), hold
+  /// with a little breathing (1 ↔ 2), and come down only at the end.
+  bool get _liftAndHold => hold && keys.length >= 3;
+
+  /// 0 → 1 over the first 15 %, 1 while holding, 1 → 0 over the last 12 %.
+  static double _holdCurve(double rep) {
+    double ease(double f) => f < 0.5 ? 2 * f * f : 1 - math.pow(-2 * f + 2, 2) / 2;
+    if (rep < 0.15) return ease(rep / 0.15);
+    if (rep > 0.88) return ease((1 - rep) / 0.12);
+    return 1;
+  }
+
   Pose poseAt(double t) {
     if (keys.length == 1) return keys.first;
     final rep = (t * reps) % 1.0;
+    if (_liftAndHold) {
+      final up = _holdCurve(rep);
+      if (up < 1) return keys[0].lerp(keys[1], up);
+      final breath = (1 - math.cos((rep - 0.15) / 0.73 * 4 * math.pi)) / 2;
+      return keys[1].lerp(keys[2], breath);
+    }
     if (hold) {
       final b = (1 - math.cos(rep * 2 * math.pi)) / 2;
       return keys[0].lerp(keys[1], b);

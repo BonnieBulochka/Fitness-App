@@ -5,6 +5,7 @@ import '../models/coach.dart';
 import '../models/food.dart';
 import '../models/progress.dart';
 import 'coach_service.dart';
+import 'nutrition_safety.dart';
 import 'notification_service.dart';
 
 final coachServiceProvider = Provider<CoachService>((ref) => MockCoachService());
@@ -98,9 +99,10 @@ class CoachController {
   void applyGoals(CoachMessage m) {
     final g = m.proposedGoals;
     if (g == null) return;
-    _ref
-        .read(goalsProvider.notifier)
-        .set(MacroGoals(kcal: g['kcal']!, protein: g['protein']!, carbs: g['carbs']!, fat: g['fat']!));
+    var goals = MacroGoals(kcal: g['kcal']!, protein: g['protein']!, carbs: g['carbs']!, fat: g['fat']!);
+    // Whatever the AI proposed, the hard safety floors apply.
+    if (_ref.read(profileProvider) case final p?) goals = applySafety(goals, p);
+    _ref.read(goalsProvider.notifier).set(goals);
     // Keep the message but mark the proposal as used.
     _ref
         .read(coachMessagesProvider.notifier)

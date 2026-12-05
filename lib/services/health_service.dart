@@ -33,6 +33,14 @@ class HealthService {
     return _health.requestAuthorization(_types);
   }
 
+  /// Gives the permission back where the platform allows it (Health
+  /// Connect). On iPhone only the user can, in the Health app.
+  Future<void> revoke() async {
+    try {
+      await _health.revokePermissions();
+    } catch (_) {}
+  }
+
   Future<ActivitySummary> lastDays(int days) async {
     await _health.configure();
     final end = DateTime.now();

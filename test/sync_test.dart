@@ -282,6 +282,8 @@ void main() {
             healthData: true,
             photos: true,
           ),
+          // A subscriber: the cloud backup comes with the AI coach.
+          premium: true,
         ).toJson(),
       ),
       500,

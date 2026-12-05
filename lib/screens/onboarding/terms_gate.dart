@@ -6,7 +6,7 @@ import 'consent.dart';
 import 'legal_texts.dart';
 
 /// First launch (and after the documents change): the Terms and Conditions
-/// and the Privacy Notice must be read and accepted before the app can be
+/// and the Privacy Policy must be read and accepted before the app can be
 /// used, with or without an account. Each acceptance goes into the consent
 /// log with the document version.
 class TermsGateScreen extends ConsumerStatefulWidget {
@@ -67,7 +67,7 @@ class _TermsGateScreenState extends ConsumerState<TermsGateScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Before you start, please read and accept our Terms and Conditions and our Privacy Notice. '
+              'Before you start, please read and accept our Terms and Conditions and our Privacy Policy. '
               'They apply whether or not you create an account.',
               textAlign: TextAlign.center,
             ),
@@ -80,9 +80,9 @@ class _TermsGateScreenState extends ConsumerState<TermsGateScreen> {
             ),
             doc(
               const Key('gatePrivacy'),
-              'Privacy Notice',
+              'Privacy Policy',
               _privacy,
-              () => _read('Privacy Notice', privacyText, () => _privacy = true),
+              () => _read('Privacy Policy', privacyText, () => _privacy = true),
             ),
             const SizedBox(height: 8),
             Text(

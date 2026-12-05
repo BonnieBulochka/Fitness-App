@@ -161,7 +161,7 @@ class _MealScanScreenState extends ConsumerState<MealScanScreen> {
                           child: TextField(
                             controller: i.grams,
                             textAlign: TextAlign.center,
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: const InputDecoration(suffixText: 'g', isDense: true),
                             onChanged: (_) => setState(() {}),
                           ),
