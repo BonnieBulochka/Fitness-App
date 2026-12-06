@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/account.dart';
+import '../models/progress.dart' show Recipe, RecipeVisibility;
 import 'backend.dart';
 
 /// [Backend] on Supabase: Auth for accounts, `user_documents` for synced
@@ -141,4 +143,95 @@ class SupabaseBackend implements Backend {
     await _client.functions.invoke('delete-account', method: HttpMethod.post);
     await _client.auth.signOut();
   });
+
+  @override
+  Future<List<Recipe>> fetchCommunityRecipes() => _guard(() async {
+    final me = _client.auth.currentUser?.id;
+    final rows = await _client
+        .from('community_recipes')
+        .select('id, user_id, author, recipe, photo_url')
+        .eq('hidden', false)
+        .order('created_at', ascending: false)
+        .limit(300);
+    return [
+      for (final r in rows)
+        Recipe.fromJson({
+          ...(r['recipe'] as Map).cast<String, dynamic>(),
+          'id': r['id'],
+          'author': r['author'],
+          'image': r['photo_url'],
+          'visibility': RecipeVisibility.community.name,
+          'official': false,
+          'mine': r['user_id'] == me,
+        }),
+    ];
+  });
+
+  @override
+  Future<String?> publishRecipe(Recipe recipe, {List<int>? photo}) => _guard(() async {
+    final uid = _uid;
+    String? url = recipe.image != null && recipe.image!.startsWith('http') ? recipe.image : null;
+    if (photo != null) {
+      final path = '$uid/${recipe.id}.jpg';
+      await _client.storage
+          .from('recipe-photos')
+          .uploadBinary(
+            path,
+            Uint8List.fromList(photo),
+            fileOptions: const FileOptions(upsert: true, contentType: 'image/jpeg'),
+          );
+      url = '${_client.storage.from('recipe-photos').getPublicUrl(path)}?v=${DateTime.now().millisecondsSinceEpoch}';
+    }
+    final body = recipe.toJson()
+      ..remove('image')
+      ..remove('mine')
+      ..remove('official')
+      ..remove('author');
+    await _client.from('community_recipes').upsert({
+      'id': recipe.id,
+      'user_id': uid,
+      'author': recipe.author,
+      'recipe': body,
+      'photo_url': url,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    return url;
+  });
+
+  @override
+  Future<void> unpublishRecipe(String id) => _guard(() async {
+    _uid;
+    await _client.from('community_recipes').delete().eq('id', id);
+  });
+
+  @override
+  Future<void> reportRecipe(String id, String reason) => _guard(() async {
+    _uid;
+    await _client.from('recipe_reports').upsert({'recipe_id': id, 'reason': reason}, ignoreDuplicates: true);
+  });
+
+  @override
+  Future<Map<String, dynamic>> callFunction(String name, Map<String, dynamic> body) async {
+    _uid;
+    try {
+      final r = await _client.functions.invoke(name, body: body, method: HttpMethod.post);
+      final data = r.data;
+      return data is Map ? data.cast<String, dynamic>() : jsonDecode(data as String) as Map<String, dynamic>;
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final msg = details is Map ? details['error'] as String? : null;
+      throw BackendException(
+        msg ??
+            switch (e.status) {
+              404 => 'This feature is not set up on the server yet.',
+              401 => 'Please sign in again.',
+              _ => 'The server could not finish (${e.status}).',
+            },
+      );
+    } on BackendException {
+      rethrow;
+    } catch (_) {
+      throw const BackendException('No connection to the server. Check the internet and try again.');
+    }
+  }
 }

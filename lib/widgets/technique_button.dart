@@ -1,37 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/exercise_catalog.dart';
-import '../data/providers.dart';
 import '../models/workout.dart';
 import '../screens/workouts/exercise_library_screen.dart';
 import 'technique/dummy.dart';
 import 'technique/moves.dart';
 import 'technique/muscles.dart';
 
-/// Who demonstrates the exercises: the mannequin or Bonnie. Remembered.
-class BonnieDemoNotifier extends Notifier<bool> {
-  static const _key = 'demo_bonnie';
-  @override
-  bool build() => ref.read(localStoreProvider).readObject(_key)?['on'] as bool? ?? false;
-  void set(bool on) {
-    state = on;
-    ref.read(localStoreProvider).writeObject(_key, {'on': on});
-  }
-}
-
-final bonnieDemoProvider = NotifierProvider<BonnieDemoNotifier, bool>(BonnieDemoNotifier.new);
-
-/// A produced 360° clip shipped with the app, if there is one, for the
-/// chosen demonstrator: `assets/technique/<id>_bonnie.mp4` or
-/// `<id>_athlete.mp4`, else `<id>.mp4`, else the other demonstrator's clip.
-/// `<id>` is the exercise or the one whose demo it reuses.
-Future<String?> bundledTechniqueVideo(Exercise e, {bool bonnie = false}) async {
+/// A produced 360° clip of the mannequin shipped with the app, if there is
+/// one: `assets/technique/<id>_athlete.mp4`, else `<id>.mp4`. `<id>` is the
+/// exercise or the one whose demo it reuses.
+Future<String?> bundledTechniqueVideo(Exercise e) async {
   try {
     final assets = (await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets().toSet();
-    final mine = bonnie ? 'bonnie' : 'athlete', other = bonnie ? 'athlete' : 'bonnie';
-    for (final suffix in ['_$mine', '', '_$other']) {
+    for (final suffix in ['_athlete', '']) {
       for (final id in {e.id, e.demoId}) {
         final path = 'assets/technique/$id$suffix.mp4';
         if (assets.contains(path)) return path;
@@ -110,20 +93,20 @@ class TechniqueNotes extends StatelessWidget {
 }
 
 /// The in-app technique clip for an exercise: our own hosted video when one
-/// exists, otherwise the animated 3D demonstrator with camera angles.
+/// exists, otherwise the animated 3D mannequin with camera angles. Bonnie
+/// appears only where she has her own AI-generated clip.
 /// Never leaves the app.
-class TechniqueView extends ConsumerWidget {
-  const TechniqueView({super.key, required this.exercise, this.showAvatarSwitch = true});
+class TechniqueView extends StatelessWidget {
+  const TechniqueView({super.key, required this.exercise});
   final Exercise exercise;
-  final bool showAvatarSwitch;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => FutureBuilder<String?>(
+  Widget build(BuildContext context) => FutureBuilder<String?>(
     future: bonnieTechniqueVideo(exercise),
     builder: (context, snap) {
       if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
       final clip = snap.data;
-      return clip == null ? _withSwitch(context, ref) : _bonnieOnly(context, clip);
+      return clip == null ? _mannequin(context) : _bonnieOnly(context, clip);
     },
   );
 
@@ -151,9 +134,9 @@ class TechniqueView extends ConsumerWidget {
     );
   }
 
-  Widget _withSwitch(BuildContext context, WidgetRef ref) {
+  /// The mannequin (or a produced clip of it) for every other exercise.
+  Widget _mannequin(BuildContext context) {
     final t = Theme.of(context);
-    final bonnie = ref.watch(bonnieDemoProvider);
     return Column(
       children: [
         Expanded(
@@ -164,8 +147,7 @@ class TechniqueView extends ConsumerWidget {
             ),
             padding: const EdgeInsets.all(8),
             child: FutureBuilder<String?>(
-              key: ValueKey(bonnie),
-              future: bundledTechniqueVideo(exercise, bonnie: bonnie),
+              future: bundledTechniqueVideo(exercise),
               builder: (context, snap) {
                 final asset = snap.data;
                 if (asset != null) return ExerciseVideo(asset: asset);
@@ -173,7 +155,6 @@ class TechniqueView extends ConsumerWidget {
                 return DummyPlayer(
                   key: ValueKey(exercise.id),
                   move: moveFor(exercise.demoId) ?? idle,
-                  bonnie: bonnie,
                   muscles: musclesFor(exercise.id, exercise.demoId),
                 );
               },
@@ -183,18 +164,6 @@ class TechniqueView extends ConsumerWidget {
         if (musclesFor(exercise.id, exercise.demoId) case final m?) ...[
           const SizedBox(height: 6),
           MuscleLegend(targets: m),
-        ],
-        if (showAvatarSwitch && exercise.videoUrl == null) ...[
-          const SizedBox(height: 8),
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, icon: Icon(Icons.accessibility_new), label: Text('Mannequin')),
-              ButtonSegment(value: true, icon: Icon(Icons.pets), label: Text('Bonnie')),
-            ],
-            selected: {bonnie},
-            onSelectionChanged: (s) => ref.read(bonnieDemoProvider.notifier).set(s.first),
-          ),
         ],
       ],
     );

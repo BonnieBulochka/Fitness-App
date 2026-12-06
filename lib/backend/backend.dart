@@ -1,4 +1,5 @@
 import '../models/account.dart';
+import '../models/progress.dart' show Recipe;
 
 /// Supabase project, given at build time:
 /// `flutter build ios --dart-define-from-file=supabase.env.json` with
@@ -72,6 +73,23 @@ abstract class Backend {
 
   /// Deletes the account and its data on the server.
   Future<void> deleteAccount();
+
+  /// Calls a server function (e.g. the AI coach) as the signed-in user and
+  /// returns its JSON answer.
+  Future<Map<String, dynamic>> callFunction(String name, Map<String, dynamic> body);
+
+  /// Recipes users have shared, newest first (guests can read them too).
+  Future<List<Recipe>> fetchCommunityRecipes();
+
+  /// Shares (or updates) the signed-in user's recipe with everyone; uploads
+  /// [photo] (JPEG) if given. Returns the picture's web address, if any.
+  Future<String?> publishRecipe(Recipe recipe, {List<int>? photo});
+
+  /// Takes a shared recipe back.
+  Future<void> unpublishRecipe(String id);
+
+  /// Reports a shared recipe; three reports hide it until it is reviewed.
+  Future<void> reportRecipe(String id, String reason);
 }
 
 /// The app without a server: nothing is signed in, nothing syncs.
@@ -101,4 +119,14 @@ class OfflineBackend implements Backend {
   Future<void> appendConsent(List<ConsentLogEntry> entries) async {}
   @override
   Future<void> deleteAccount() async {}
+  @override
+  Future<Map<String, dynamic>> callFunction(String name, Map<String, dynamic> body) => Future.error(_msg);
+  @override
+  Future<List<Recipe>> fetchCommunityRecipes() async => const [];
+  @override
+  Future<String?> publishRecipe(Recipe recipe, {List<int>? photo}) => Future.error(_msg);
+  @override
+  Future<void> unpublishRecipe(String id) async {}
+  @override
+  Future<void> reportRecipe(String id, String reason) async {}
 }

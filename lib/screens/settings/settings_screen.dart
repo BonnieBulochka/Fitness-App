@@ -539,7 +539,7 @@ Future<void> withdrawHealthConnection(BuildContext context, WidgetRef ref) async
       content: const Text(
         'The app stops reading steps and Apple Watch workouts, and your withdrawal is saved in the consent log. '
         'What was already imported stays in your diary until you delete it.\n\n'
-        'To remove the permission from iOS as well: Health app → your profile picture → Apps → Fitness App → '
+        'To remove the permission from iOS as well: Health app → your profile picture → Apps → BonniFit → '
         'Turn Off All.',
       ),
       actions: [

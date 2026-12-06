@@ -57,7 +57,7 @@ class FitnessApp extends ConsumerWidget {
     // Starts cloud sync (does nothing when the cloud isn't configured).
     ref.watch(syncProvider.select((s) => s.enabled));
     return MaterialApp(
-      title: 'Fitness App',
+      title: 'BonniFit',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
@@ -152,6 +152,29 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     // Registering (or giving the data consent) starts or stops the reminder.
     ref.listen(accountProvider.select((a) => (a.isRegistered, a.hasDataConsent)), (_, _) => syncSignUpReminder(ref));
+    // A new AI coach assessment: a pop-up that takes the user to it.
+    ref.listen(assessmentReadyProvider, (_, m) async {
+      if (m == null) return;
+      ref.read(assessmentReadyProvider.notifier).set(null);
+      final see = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('assessmentReady'),
+          icon: const Icon(Icons.auto_awesome, size: 40),
+          title: const Text(assessmentReadyTitle),
+          content: const Text(assessmentReadyBody),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Later')),
+            FilledButton(
+              key: const Key('seeAssessment'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('See my progress'),
+            ),
+          ],
+        ),
+      );
+      if (see == true && mounted) setState(() => _index = 4);
+    });
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(

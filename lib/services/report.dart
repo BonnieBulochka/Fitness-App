@@ -70,8 +70,10 @@ class ProgressReport {
   late final int? avgSteps, avgWater;
   late final int stepGoalDays, waterGoalDays;
   late final int mealsCompleted;
-  late final List<String> achievements, shortcomings, improvements;
-  late final String? coachSummary;
+
+  /// The AI coach's assessments written in this period, oldest first. Kept
+  /// apart from the raw data: the report itself never judges.
+  late final List<CoachMessage> coachAssessments;
 
   ProgressReport(this.title, this.from, this.to, this.input) {
     bool inRange(DateTime d) => !dateOnly(d).isBefore(from) && !dateOnly(d).isAfter(to);
@@ -142,60 +144,7 @@ class ProgressReport {
     }
     exercises = [for (final e in byEx.entries) ExerciseProgress(e.key, count[e.key]!, e.value.first, e.value.last)];
 
-    final weeks = n / 7;
-    final ag = input.activityGoals;
-    final cardioMin = cardio.fold(0, (a, c) => a + c.minutes);
-    final dW = before?.weightKg != null && after?.weightKg != null ? after!.weightKg! - before!.weightKg! : null;
-    final dWaist = before?.waistCm != null && after?.waistCm != null ? after!.waistCm! - before!.waistCm! : null;
-    final goal = input.profile?.goal;
-    final losing = goal == FitnessGoal.loseFat || goal == FitnessGoal.competitionPrep;
-
-    achievements = [
-      if (dW != null && (losing || goal == null) && dW < 0) 'Lost ${(-dW).toStringAsFixed(1)} kg',
-      if (dW != null && !losing && goal != null && goal != FitnessGoal.maintain && dW > 0)
-        'Gained ${dW.toStringAsFixed(1)} kg',
-      if (dWaist != null && dWaist < 0) 'Waist down ${(-dWaist).toStringAsFixed(1)} cm',
-      if (records.isNotEmpty) '${records.length} personal record${records.length == 1 ? '' : 's'}',
-      if (workouts.length >= (ag.workoutsPerWeek * weeks).floor() && workouts.isNotEmpty)
-        'Hit the training goal: ${workouts.length} workouts',
-      if (stepGoalDays > 0) 'Step goal reached on $stepGoalDays of $n days',
-      if (waterGoalDays > 0) 'Water goal reached on $waterGoalDays of $n days',
-      if (loggedDays >= (n * 0.85).floor() && loggedDays > 0) 'Food logged on $loggedDays of $n days',
-      if (cardioMin >= ag.cardioMinutesPerWeek * weeks && cardioMin > 0) 'Cardio goal done: $cardioMin min',
-    ];
-    shortcomings = [
-      if (loggedDays < n * 0.7) 'Food logged on only $loggedDays of $n days',
-      if (loggedDays > 0 && avgProtein < input.goals.protein * 0.9)
-        'Protein below target (${avgProtein.round()} of ${input.goals.protein.round()} g)',
-      if (loggedDays > 0 && daysOnTarget < loggedDays * 0.6)
-        'Calories on target on only $daysOnTarget of $loggedDays logged days',
-      if (avgSteps != null && avgSteps! < ag.steps * 0.85) 'Steps below goal (avg ${avgSteps!} of ${ag.steps})',
-      if (avgWater != null && avgWater! < ag.waterMl * 0.8)
-        'Water below goal (avg ${(avgWater! / 1000).toStringAsFixed(1)} L)',
-      if (workouts.length < (ag.workoutsPerWeek * weeks).floor())
-        '${workouts.length} of ${(ag.workoutsPerWeek * weeks).floor()} planned workouts',
-      if (cardioMin < ag.cardioMinutesPerWeek * weeks * 0.8)
-        'Cardio $cardioMin of ${(ag.cardioMinutesPerWeek * weeks).round()} min',
-      if (checkIns.isEmpty) 'No check-in in this period',
-      if (after != null && after!.photos.length < 3) 'Progress photos incomplete',
-    ];
-    improvements = [
-      if (loggedDays < n * 0.7) 'Log every day, even roughly – meal scan makes it a 10-second job.',
-      if (loggedDays > 0 && avgProtein < input.goals.protein * 0.9)
-        'Add one protein serving per day (Greek yogurt, eggs, shake) to close the gap.',
-      if (avgSteps != null && avgSteps! < ag.steps * 0.85) 'Two 15-minute walks after meals add ~3,000 steps.',
-      if (avgWater != null && avgWater! < ag.waterMl * 0.8)
-        'Drink a glass of water with every meal and before training.',
-      if (workouts.length < (ag.workoutsPerWeek * weeks).floor())
-        'Book training sessions in your calendar like appointments.',
-      if (records.isEmpty && workouts.isNotEmpty)
-        'Progressive overload: add a rep or 2.5 kg on your first exercise each session.',
-      if (checkIns.isEmpty || (after != null && after!.photos.length < 3))
-        'Complete the weekly check-in with front, side and back photos so your coach can see the change.',
-    ];
-
-    final reviews = input.coach.where((m) => m.kind == CoachMessageKind.weeklyReview && inRange(m.at)).toList();
-    coachSummary = reviews.isEmpty ? null : reviews.last.text;
+    coachAssessments = input.coach.where((m) => m.kind == CoachMessageKind.weeklyReview && inRange(m.at)).toList();
   }
 
   int get totalSets => workouts.fold(0, (a, l) => a + l.sets.length);

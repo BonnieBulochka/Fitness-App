@@ -29,7 +29,7 @@ class WelcomeScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Fitness App', textAlign: TextAlign.center, style: t.textTheme.headlineMedium),
+              Text('BonniFit', textAlign: TextAlign.center, style: t.textTheme.headlineMedium),
               const SizedBox(height: 8),
               Text(
                 'Food, workouts, progress and coaching in one place.',

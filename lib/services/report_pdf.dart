@@ -28,11 +28,10 @@ String _n(double v, [int d = 1]) => v == v.roundToDouble() ? '${v.round()}' : v.
 
 const _pink = PdfColor.fromInt(0xFFD81B7A);
 const _lime = PdfColor.fromInt(0xFF3F9E1F);
-const _blue = PdfColor.fromInt(0xFF2F7FD8);
 const _grey = PdfColor.fromInt(0xFF6B7280);
 
 Future<Uint8List> buildReportPdf(ProgressReport r) async {
-  final doc = pw.Document(title: r.title, author: 'Fitness App');
+  final doc = pw.Document(title: r.title, author: 'BonniFit');
   final f = DateFormat.yMMMd();
   final input = r.input;
 
@@ -54,22 +53,6 @@ Future<Uint8List> buildReportPdf(ProgressReport r) async {
         pw.Expanded(child: pw.Text(_t(v))),
       ],
     ),
-  );
-  pw.Widget bullets(List<String> items, PdfColor c) => pw.Column(
-    crossAxisAlignment: pw.CrossAxisAlignment.start,
-    children: [
-      for (final i in items)
-        pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-          child: pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Container(width: 5, height: 5, margin: const pw.EdgeInsets.only(top: 4, right: 6), color: c),
-              pw.Expanded(child: pw.Text(_t(i))),
-            ],
-          ),
-        ),
-    ],
   );
 
   pw.Widget barChart(String title, List<double> values, double? target, PdfColor color, String unit) {
@@ -185,41 +168,6 @@ Future<Uint8List> buildReportPdf(ProgressReport r) async {
             '${input.name}${input.profile == null ? '' : ' | goal: ${input.profile!.goal.label} | ${input.profile!.trainingDaysPerWeek} training days/week'}',
           ),
         ),
-        h('Highlights'),
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Expanded(
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'Achievements',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _lime),
-                  ),
-                  bullets(
-                    r.achievements.isEmpty ? ['Keep going - wins show up with consistency'] : r.achievements,
-                    _lime,
-                  ),
-                ],
-              ),
-            ),
-            pw.SizedBox(width: 16),
-            pw.Expanded(
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'Needs attention',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _pink),
-                  ),
-                  bullets(r.shortcomings.isEmpty ? ['Nothing - great period'] : r.shortcomings, _pink),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (r.improvements.isNotEmpty) ...[h('What to improve next'), bullets(r.improvements, _blue)],
         h('Body'),
         kv('Weight', delta(r.before?.weightKg, r.after?.weightKg, 'kg')),
         kv('Waist', delta(r.before?.waistCm, r.after?.waistCm, 'cm')),
@@ -311,16 +259,28 @@ Future<Uint8List> buildReportPdf(ProgressReport r) async {
                 ].join(' | '),
               ),
         ],
-        if (r.coachSummary != null) ...[
-          h("Coach's weekly digest"),
-          for (final line in r.coachSummary!.split('\n'))
-            if (line.startsWith('## '))
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(top: 6),
-                child: pw.Text(_t(line.substring(3)), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-              )
-            else if (line.trim().isNotEmpty)
-              pw.Text(_t(line)),
+        if (r.coachAssessments.isNotEmpty) ...[
+          h('AI coach assessment'),
+          pw.Text(
+            _t(
+              'Written by the AI coach, separately from the recorded data above. It is an AI estimate, not medical advice.',
+            ),
+            style: const pw.TextStyle(fontSize: 9),
+          ),
+          for (final m in r.coachAssessments) ...[
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 8),
+              child: pw.Text(_t(DateFormat.yMMMd().format(m.at)), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            ),
+            for (final line in m.text.split('\n'))
+              if (line.startsWith('## '))
+                pw.Padding(
+                  padding: const pw.EdgeInsets.only(top: 6),
+                  child: pw.Text(_t(line.substring(3)), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                )
+              else if (line.trim().isNotEmpty)
+                pw.Text(_t(line)),
+          ],
         ],
       ],
     ),

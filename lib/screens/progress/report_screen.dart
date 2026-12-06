@@ -126,7 +126,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     final t = Theme.of(context);
     final r = _report;
     final f = DateFormat.MMMd();
-    Widget section(String title, IconData icon, Color color, List<String> items, String empty) => Card(
+    Widget rows(String title, IconData icon, List<(String, String)> items) => Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -134,18 +134,32 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           children: [
             Row(
               children: [
-                Icon(icon, color: color),
+                Icon(icon, color: t.colorScheme.primary),
                 const SizedBox(width: 8),
                 Text(title, style: t.textTheme.titleMedium),
               ],
             ),
             const SizedBox(height: 6),
-            for (final i in items.isEmpty ? [empty] : items)
-              Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $i')),
+            for (final (k, v) in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(k)),
+                    Text(v, style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
     );
+    String delta(double? a, double? b, String unit) {
+      if (a == null || b == null) return '–';
+      final d = b - a;
+      return '${b.toStringAsFixed(1)} $unit (${d > 0 ? '+' : ''}${d.toStringAsFixed(1)})';
+    }
+
     Widget stat(String v, String l) => Expanded(
       child: Column(
         children: [
@@ -211,23 +225,61 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
               ),
             ),
           ),
-          section(
-            'Achievements',
-            Icons.emoji_events,
-            t.colorScheme.secondary,
-            r.achievements,
-            'Keep going – wins come with consistency',
-          ),
-          section('Needs attention', Icons.flag, t.colorScheme.error, r.shortcomings, 'Nothing – great period!'),
-          section('What to improve', Icons.trending_up, t.colorScheme.tertiary, r.improvements, 'Stay on course.'),
-          if (r.coachSummary != null)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.auto_awesome),
-                title: const Text("Coach's weekly digest included"),
-                subtitle: Text(r.coachSummary!.split('\n').first),
+          rows('Body', Icons.monitor_weight_outlined, [
+            ('Weight', delta(r.before?.weightKg, r.after?.weightKg, 'kg')),
+            ('Waist', delta(r.before?.waistCm, r.after?.waistCm, 'cm')),
+            ('Hips', delta(r.before?.hipsCm, r.after?.hipsCm, 'cm')),
+            ('Check-ins', '${r.checkIns.length}'),
+          ]),
+          rows('Nutrition', Icons.restaurant, [
+            ('Days logged', '${r.loggedDays} of ${r.to.difference(r.from).inDays + 1}'),
+            ('Average kcal', '${r.avgKcal.round()} (target ${r.input.goals.kcal.round()})'),
+            ('Protein / carbs / fat', '${r.avgProtein.round()} / ${r.avgCarbs.round()} / ${r.avgFat.round()} g'),
+            ('Days within ±10 % of kcal target', '${r.daysOnTarget}'),
+            ('Meals ticked off', '${r.mealsCompleted}'),
+          ]),
+          rows('Activity & training', Icons.fitness_center, [
+            ('Average steps', r.avgSteps == null ? '–' : '${r.avgSteps} (goal ${r.input.activityGoals.steps})'),
+            ('Days at step goal', '${r.stepGoalDays}'),
+            ('Average water', r.avgWater == null ? '–' : '${(r.avgWater! / 1000).toStringAsFixed(1)} L'),
+            ('Workouts', '${r.workouts.length} · ${r.totalSets} sets'),
+            ('Personal records', '${r.records.length}'),
+            ('Cardio', '${r.cardioMinutes} min · ${r.cardioKcal.round()} kcal'),
+          ]),
+          Card(
+            key: const Key('aiAssessment'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.auto_awesome, color: t.colorScheme.secondary),
+                      const SizedBox(width: 8),
+                      Text('AI coach assessment', style: t.textTheme.titleMedium),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Separate from the recorded data above: the AI coach\'s own reading of this period.',
+                    style: t.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  if (r.coachAssessments.isEmpty)
+                    const Text('No AI coach assessment in this period.')
+                  else
+                    for (final m in r.coachAssessments)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(DateFormat.yMMMd().format(m.at)),
+                        subtitle: Text(m.text.split('\n').first, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        children: [Align(alignment: Alignment.centerLeft, child: Text(m.text))],
+                      ),
+                ],
               ),
             ),
+          ),
           const SizedBox(height: 12),
           FilledButton.icon(
             key: const Key('sharePdf'),
@@ -244,7 +296,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           const SizedBox(height: 8),
           Text(
             'The PDF has charts, body changes, nutrition, activity, training (with top sets for your personal trainer), '
-            'how you felt, and your coach\'s weekly digest. The CSV files open in Excel, Numbers or Google Sheets.',
+            'how you felt, and – in a separate section – the AI coach\'s assessment. The CSV files open in Excel, Numbers or Google Sheets.',
             style: t.textTheme.bodySmall,
           ),
         ],

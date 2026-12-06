@@ -43,7 +43,19 @@ final Map<String, Move> _moves = {
     keys: [Pose(torso: 20, nThigh: 89, nShin: -34, fThigh: 17, fShin: -40), Pose(torso: 2, fThigh: 30, fShin: -10)],
   ),
   // ---- hinges & glutes
-  'ex_rdl': const Move(kit: Kit.barbellHands, keys: [Pose(torso: 3), Pose(torso: 78, nThigh: 20, nShin: -6)]),
+  // Hips back, soft knees, and the bar slides down the thighs to just below
+  // the knees: the arms angle back so it never drifts away from the legs.
+  'ex_rdl': const Move(
+    kit: Kit.barbellHands,
+    waypoints: true,
+    keys: [
+      Pose(torso: 3, nUpper: 8, nFore: 8),
+      Pose(torso: 22, nThigh: 6, nShin: -1, nUpper: -8, nFore: -8),
+      Pose(torso: 42, nThigh: 12.5, nShin: -2.5, nUpper: -22, nFore: -22),
+      Pose(torso: 61, nThigh: 19, nShin: -4, nUpper: -29, nFore: -29),
+      Pose(torso: 80, nThigh: 25, nShin: -5, nUpper: -25, nFore: -25),
+    ],
+  ),
   'ex_sl_rdl': const Move(
     kit: Kit.dumbbellNear,
     keys: [Pose(torso: 3), Pose(torso: 85, nThigh: 12, nShin: -4, fThigh: -85, fShin: -85)],

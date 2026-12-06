@@ -214,9 +214,9 @@ void main() {
     );
     expect(r.loggedDays, 7);
     expect(r.before!.weightKg, 71);
-    expect(r.achievements, contains('Lost 0.8 kg'));
-    expect(r.achievements, contains('1 personal record'));
-    expect(r.shortcomings.join(), contains('Protein below target'));
+    expect(r.after!.weightKg! - r.before!.weightKg!, closeTo(-0.8, 0.001));
+    expect(r.records, hasLength(1));
+    expect(r.coachAssessments, isEmpty);
     expect(r.mealsCompleted, 1);
     expect(r.avgSteps, 7500);
     final pdf = await buildReportPdf(r);

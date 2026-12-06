@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../backend/backend.dart';
 import '../../data/providers.dart';
 import '../../models/coach.dart';
 import '../../services/coach_controller.dart';
@@ -103,8 +104,7 @@ class _Paywall extends ConsumerWidget {
         for (final f in const [
           'A reply to every weekly check-in: photos, measurements, food, training, cardio and watch data',
           'Macro and training adjustments you can apply in one tap',
-          'Chat with your coach any time',
-          'Optional life coach for motivation, stress and habits',
+          'Chat with your coach any time – motivation, habits and stress included',
         ])
           ListTile(
             leading: Icon(Icons.check_circle, color: t.colorScheme.secondary),
@@ -114,7 +114,9 @@ class _Paywall extends ConsumerWidget {
         FilledButton(
           // PoC: toggles premium locally. Production: RevenueCat purchase + entitlement check.
           onPressed: () async {
+            if (!await showAiCoachIntro(context)) return;
             ref.read(accountProvider.notifier).setPremium(true);
+            if (!context.mounted) return;
             // Coach intake: focus areas, training, recovery, nutrition, check-in day.
             await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true)));
           },
@@ -132,6 +134,39 @@ class _Paywall extends ConsumerWidget {
   }
 }
 
+/// Shown once when the user subscribes: what the AI coach does with their
+/// data each week. Returns false if they step back.
+Future<bool> showAiCoachIntro(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const Key('aiCoachIntro'),
+      icon: const Icon(Icons.auto_awesome, size: 40),
+      title: const Text('How your AI coach works'),
+      content: const SingleChildScrollView(
+        child: Text(
+          'Every week, after your check-in, the AI coach:\n\n'
+          '• compares your new front, side and back photos with your previous ones\n'
+          '• analyses the changes together with everything in the app: workouts, food log, '
+          'steps and workouts from Apple Health, and your check-in answers and notes\n'
+          '• explains what the changes mean and adjusts your plan for next week\n\n'
+          'It is an AI, not a person, and not medical advice. Your photos and data are sent to our AI provider '
+          'only for this, and are never used to train AI models. We\'ll notify you when your assessment is ready.',
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+        FilledButton(
+          key: const Key('aiCoachIntroOk'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Got it – continue'),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
 class _CoachBody extends ConsumerStatefulWidget {
   const _CoachBody();
 
@@ -140,7 +175,6 @@ class _CoachBody extends ConsumerStatefulWidget {
 }
 
 class _CoachBodyState extends ConsumerState<_CoachBody> {
-  bool _lifeCoach = false;
   bool _busy = false;
   final _input = TextEditingController();
   final _scroll = ScrollController();
@@ -150,14 +184,27 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
     super.initState();
     // First visit: give a review straight away instead of an empty screen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (ref.read(coachMessagesProvider).isEmpty && ref.read(checkInsProvider).isNotEmpty) _review();
+      // Quietly: the tab is built in the background when the app opens, so
+      // an error here (offline, not signed in) would pop up out of nowhere.
+      if (ref.read(coachMessagesProvider).isEmpty && ref.read(checkInsProvider).isNotEmpty) {
+        _run(() => ref.read(coachControllerProvider).weeklyReview(), quiet: true);
+      }
     });
   }
 
-  Future<void> _run(Future<void> Function() body) async {
+  Future<void> _run(Future<void> Function() body, {bool quiet = false}) async {
     setState(() => _busy = true);
     try {
       await body();
+    } catch (e) {
+      if (mounted && !quiet) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 6),
+            content: Text('Your coach couldn\'t answer: ${e is BackendException ? e.message : e}'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -178,7 +225,7 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
     final text = _input.text.trim();
     if (text.isEmpty) return;
     _input.clear();
-    await _run(() => ref.read(coachControllerProvider).ask(text, lifeCoach: _lifeCoach));
+    await _run(() => ref.read(coachControllerProvider).ask(text));
   }
 
   @override
@@ -210,20 +257,9 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
     }
 
     final all = ref.watch(coachMessagesProvider);
-    final visible = all.where((m) => m.kind == CoachMessageKind.weeklyReview || m.lifeCoach == _lifeCoach).toList();
+    final visible = all;
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, icon: Icon(Icons.fitness_center), label: Text('Fitness coach')),
-              ButtonSegment(value: true, icon: Icon(Icons.self_improvement), label: Text('Life coach')),
-            ],
-            selected: {_lifeCoach},
-            onSelectionChanged: (s) => setState(() => _lifeCoach = s.first),
-          ),
-        ),
         Expanded(
           child: ListView(
             controller: _scroll,
@@ -248,9 +284,8 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
                 Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    _lifeCoach
-                        ? 'What\'s on your mind? Motivation, stress, habits – I\'m here.'
-                        : 'Submit your weekly check-in and I\'ll reply with a full review. Or ask me anything below.',
+                    'Submit your weekly check-in and I\'ll reply with a full assessment. Or ask me anything below – '
+                    'training, food, motivation, habits.',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -261,15 +296,14 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
                   padding: EdgeInsets.all(12),
                   child: Align(alignment: Alignment.centerLeft, child: Text('Coach is typing…')),
                 ),
-              if (!_lifeCoach)
-                Align(
-                  alignment: Alignment.center,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Get a review of my week now'),
-                    onPressed: _busy ? null : _review,
-                  ),
+              Align(
+                alignment: Alignment.center,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('Get a review of my week now'),
+                  onPressed: _busy ? null : _review,
                 ),
+              ),
             ],
           ),
         ),
@@ -284,7 +318,7 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
                     controller: _input,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
-                      hintText: _lifeCoach ? 'Talk to your life coach' : 'Ask your coach',
+                      hintText: 'Ask your coach',
                       isDense: true,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
                     ),

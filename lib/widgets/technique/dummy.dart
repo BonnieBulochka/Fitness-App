@@ -127,6 +127,11 @@ class Move {
   final double secondsPerRep;
   final bool hold;
 
+  /// The keys are points along one smooth path (down through them and back
+  /// up), not separate stops: used where a bar must follow the body, like
+  /// the Romanian deadlift sliding down the legs.
+  final bool waypoints;
+
   const Move({
     required this.keys,
     this.view = DummyView.side,
@@ -138,6 +143,7 @@ class Move {
     this.reps = 3,
     this.secondsPerRep = 2,
     this.hold = false,
+    this.waypoints = false,
   });
 
   Duration get duration => Duration(milliseconds: (reps * secondsPerRep * 1000).round());
@@ -178,6 +184,11 @@ class Move {
     if (hold) {
       final b = (1 - math.cos(rep * 2 * math.pi)) / 2;
       return keys[0].lerp(keys[1], b);
+    }
+    if (waypoints) {
+      final along = (1 - math.cos(rep * 2 * math.pi)) / 2 * (keys.length - 1);
+      final i = along.floor().clamp(0, keys.length - 2);
+      return keys[i].lerp(keys[i + 1], along - i);
     }
     final path = [...keys, ...keys.reversed.skip(1)];
     final segs = path.length - 1;

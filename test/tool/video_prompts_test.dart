@@ -115,8 +115,8 @@ String buildDocument() {
   b.writeln();
   b.writeln(
     'Two clips per movement: an **athlete** with the working muscles lit up in red (helpers in orange), '
-    'and **Bonnie** doing the same exercise. The app plays them in the technique viewer, chosen by the '
-    '"Mannequin / Bonnie" switch, and falls back to the 3D demonstrator while a clip is missing.',
+    'and **Bonnie** doing the same exercise. The app plays them in the technique viewer, where an athlete '
+    'clip replaces the mannequin and a Bonnie clip replaces it entirely; it falls back to the 3D demonstrator while a clip is missing.',
   );
   b.writeln();
   b.writeln(

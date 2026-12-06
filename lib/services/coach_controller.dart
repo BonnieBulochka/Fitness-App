@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/sync_controller.dart' show backendProvider;
 
 import '../data/providers.dart';
 import '../models/coach.dart';
@@ -7,8 +10,27 @@ import '../models/progress.dart';
 import 'coach_service.dart';
 import 'nutrition_safety.dart';
 import 'notification_service.dart';
+import 'remote_coach_service.dart';
 
-final coachServiceProvider = Provider<CoachService>((ref) => MockCoachService());
+/// The real AI coach when the app has a server; the rule-based stand-in only
+/// in builds without one (development, tests).
+final coachServiceProvider = Provider<CoachService>((ref) {
+  final backend = ref.watch(backendProvider);
+  return backend.enabled ? RemoteCoachService(backend) : MockCoachService();
+});
+
+/// A new weekly assessment the user has not seen yet; the home screen shows
+/// a pop-up for it while the app is open.
+class AssessmentReadyNotifier extends Notifier<CoachMessage?> {
+  @override
+  CoachMessage? build() => null;
+  void set(CoachMessage? m) => state = m;
+}
+
+final assessmentReadyProvider = NotifierProvider<AssessmentReadyNotifier, CoachMessage?>(AssessmentReadyNotifier.new);
+
+const assessmentReadyTitle = 'Your weekly assessment is ready';
+const assessmentReadyBody = 'Your coach has looked at your check-in – see your progress and next week\'s plan.';
 
 final coachControllerProvider = Provider<CoachController>((ref) => CoachController(ref));
 
@@ -32,13 +54,18 @@ class CoachController {
     if (!available || all.isEmpty) return;
     final last = all.last;
     if (last.missingForReview.isEmpty && !hasReviewFor(last.id)) {
-      await weeklyReview(forCheckIn: last, notify: true);
+      try {
+        await weeklyReview(forCheckIn: last, notify: true);
+      } catch (_) {
+        // Offline or the server is busy: tried again next time the app opens.
+      }
     }
   }
 
   CoachContext buildContext() {
     final now = DateTime.now();
     final weekStart = dateOnly(now).subtract(const Duration(days: 6));
+    final twoWeeks = dateOnly(now).subtract(const Duration(days: 13));
     final done = _ref.read(completedMealsProvider);
     var completed = 0;
     for (var d = 0; d < 7; d++) {
@@ -54,6 +81,11 @@ class CoachController {
       goals: _ref.read(goalsProvider),
       checkIns: _ref.read(checkInsProvider),
       diary: _ref.read(diaryProvider).where((e) => !e.date.isBefore(weekStart)).toList(),
+      foodHistory: _ref.read(diaryProvider).where((e) => !e.date.isBefore(twoWeeks)).toList(),
+      previousAssessments: [
+        for (final m in _ref.read(coachMessagesProvider))
+          if (m.kind == CoachMessageKind.weeklyReview) m.text,
+      ],
       mealsCompleted: completed,
       workouts: _ref.read(workoutLogsProvider),
       cardio: _ref.read(cardioProvider).where((s) => !s.date.isBefore(weekStart)).toList(),
@@ -79,21 +111,25 @@ class CoachController {
     );
     _ref.read(coachMessagesProvider.notifier).upsert(msg);
     if (notify) {
-      await NotificationService.instance.showCoachReply(review.text.split('\n').first);
+      // In the app: a pop-up. In the background: a notification.
+      final open = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      if (open) {
+        _ref.read(assessmentReadyProvider.notifier).set(msg);
+      } else {
+        await NotificationService.instance.showCoachReply(assessmentReadyBody);
+      }
     }
     return msg;
   }
 
-  Future<void> ask(String text, {required bool lifeCoach}) async {
+  /// Sends a chat message; the AI's reply is added when it arrives. Throws
+  /// (with a message for the user) if the coach can't be reached.
+  Future<void> ask(String text) async {
     final messages = _ref.read(coachMessagesProvider.notifier);
-    messages.upsert(
-      CoachMessage(id: newId('coach'), at: DateTime.now(), fromUser: true, text: text, lifeCoach: lifeCoach),
-    );
-    final history = _ref.read(coachMessagesProvider).where((m) => m.lifeCoach == lifeCoach).toList();
-    final reply = await _ref.read(coachServiceProvider).chat(buildContext(), history, text, lifeCoach: lifeCoach);
-    messages.upsert(
-      CoachMessage(id: newId('coach'), at: DateTime.now(), fromUser: false, text: reply, lifeCoach: lifeCoach),
-    );
+    final history = _ref.read(coachMessagesProvider).where((m) => m.kind == CoachMessageKind.chat).toList();
+    messages.upsert(CoachMessage(id: newId('coach'), at: DateTime.now(), fromUser: true, text: text));
+    final reply = await _ref.read(coachServiceProvider).chat(buildContext(), history, text);
+    messages.upsert(CoachMessage(id: newId('coach'), at: DateTime.now(), fromUser: false, text: reply));
   }
 
   void applyGoals(CoachMessage m) {

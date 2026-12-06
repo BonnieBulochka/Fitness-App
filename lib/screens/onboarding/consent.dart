@@ -266,11 +266,7 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
 
   void _next() {
     final p = _scroll.position;
-    _scroll.animateTo(
-      (p.pixels + p.viewportDimension * 0.85).clamp(0, p.maxScrollExtent),
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-    );
+    _scroll.animateTo(p.maxScrollExtent, duration: const Duration(milliseconds: 900), curve: Curves.easeOut);
   }
 
   @override
@@ -326,7 +322,7 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
                     : FilledButton.tonalIcon(
                         key: const Key('scrollDocument'),
                         icon: const Icon(Icons.keyboard_double_arrow_down),
-                        label: const Text('Scroll down'),
+                        label: const Text('Scroll to the end'),
                         onPressed: _next,
                       ),
               ),

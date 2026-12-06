@@ -338,7 +338,7 @@ class TrainerPageScreen extends ConsumerWidget {
                 ),
                 title: Text(cert.name),
                 subtitle: Text(
-                  '${cert.issuer} · ${cert.year} · ${cert.verified ? 'verified by BeFit' : 'verification pending'}',
+                  '${cert.issuer} · ${cert.year} · ${cert.verified ? 'verified by BonniFit' : 'verification pending'}',
                 ),
               ),
           ]),

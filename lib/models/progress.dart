@@ -173,6 +173,19 @@ class Recipe {
   final bool official;
   final bool mine;
 
+  /// Breakfast, Dessert, Baking, Savoury … (filters and the cover colour).
+  final String category;
+
+  /// Total time in minutes, if known.
+  final int? minutes;
+
+  /// Picture of the dish: an asset (`assets/recipes/…`), a file on this
+  /// phone, or a web address for shared recipes.
+  final String? image;
+
+  /// A tip or a remark shown under the method.
+  final String note;
+
   const Recipe({
     required this.id,
     required this.title,
@@ -187,7 +200,31 @@ class Recipe {
     this.visibility = RecipeVisibility.private,
     this.official = false,
     this.mine = false,
+    this.category = 'Other',
+    this.minutes,
+    this.image,
+    this.note = '',
   });
+
+  Recipe copyWith({String? image, RecipeVisibility? visibility, String? author}) => Recipe(
+    id: id,
+    title: title,
+    author: author ?? this.author,
+    servings: servings,
+    ingredients: ingredients,
+    steps: steps,
+    kcal: kcal,
+    protein: protein,
+    fat: fat,
+    carbs: carbs,
+    visibility: visibility ?? this.visibility,
+    official: official,
+    mine: mine,
+    category: category,
+    minutes: minutes,
+    image: image ?? this.image,
+    note: note,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -203,6 +240,10 @@ class Recipe {
     'visibility': visibility.name,
     'official': official,
     'mine': mine,
+    'category': category,
+    'minutes': minutes,
+    'image': image,
+    'note': note,
   };
 
   factory Recipe.fromJson(Map<String, dynamic> j) => Recipe(
@@ -219,5 +260,9 @@ class Recipe {
     visibility: RecipeVisibility.values.byName(j['visibility'] as String),
     official: j['official'] as bool? ?? false,
     mine: j['mine'] as bool? ?? false,
+    category: j['category'] as String? ?? 'Other',
+    minutes: j['minutes'] as int?,
+    image: j['image'] as String?,
+    note: j['note'] as String? ?? '',
   );
 }

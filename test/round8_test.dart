@@ -185,7 +185,7 @@ void main() {
     });
 
     testWidgets('the Terms and the Privacy Policy are the v1 documents, drawn with headings', (tester) async {
-      expect(termsText, contains('BonFit'));
+      expect(termsText, contains('BonniFit'));
       expect(termsText, contains('20% of your estimated total daily energy expenditure'));
       expect(privacyText, contains('## 8. Who we share data with'));
       await tester.pumpWidget(

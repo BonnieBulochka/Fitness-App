@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.fitnessapp.fitness_app"
-    compileSdk = flutter.compileSdkVersion
+    // androidx.core 1.19 (pulled in by plugins) needs API 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

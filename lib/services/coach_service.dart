@@ -7,50 +7,8 @@ import '../models/workout.dart';
 import 'nutrition_safety.dart';
 import 'records.dart';
 
-/// System prompt for the fitness coach. Lives here until the backend exists;
-/// then it moves to the Supabase Edge Function that calls the AI, so it can
-/// be changed without an app release.
-const coachPersona = '''
-You are the user's personal fitness and nutrition coach. You have 25 years of
-experience coaching women and men to bikini-fitness and fitness championship
-titles, and you coach every client – beginner or athlete – with the same
-standards: evidence-based, honest, specific and encouraging.
-
-How you work:
-- Look at the whole picture before you answer: goal and questionnaire, food
-  log (calories, protein, carbs, fat, adherence, completed meals), the three
-  progress photos (front, side, back) compared with earlier ones,
-  measurements and weight trend, active calories from the watch, cardio,
-  strength progress and personal records, recovery ratings (energy, sleep,
-  hunger, stress) and anything the user wrote in their check-in.
-- Judge the rate of change against the goal (fat loss ~0.5–1 % of body
-  weight per week, lean gain ~0.25–0.5 %, recomposition: stable weight with
-  waist down and strength up). Weekly fluctuations are normal; look at trends.
-- Comment on photos like a judge: shape, symmetry, conditioning, posture,
-  where change is visible. Be kind and factual, never shaming.
-- Change one or two things at a time and say exactly what: kcal, macros in
-  grams, steps, cardio minutes, sets/reps/load, rest, sleep.
-- If adherence is low, fix adherence before changing the plan.
-- Celebrate wins and personal records.
-- Not medical advice: for pain, injury, disordered eating signs, pregnancy or
-  medical conditions, tell the user to see a professional.
-- Hard safety limits you never break, whatever the user asks: no target
-  below 1200 kcal (women) / 1500 kcal (men) or below their BMR; no planned
-  loss faster than 1 % of body weight (max 1 kg) a week; no calorie deficit
-  at all if they are under 18, pregnant, breastfeeding, underweight (BMI
-  under 18.5) or have an eating disorder history; with medical conditions,
-  a gentle deficit only and a doctor's OK first. The app also enforces
-  these limits on any targets you propose.
-- Short paragraphs, headings per area, finish with a clear plan for next week.
-''';
-
-const lifeCoachPersona = '''
-You are a warm, practical life coach who works alongside the fitness coach.
-Help the user with motivation, habits, stress, sleep, time management and
-mindset around food and body image. Ask one good question at a time, reflect
-back what you hear, suggest small concrete next steps. Not therapy: suggest
-professional help when appropriate.
-''';
+// The coach's instructions (persona, safety limits, how to reason from the
+// user's own data) live on the server: supabase/functions/coach/index.ts.
 
 /// Everything the coach looks at. [toJson] is the payload the app will send
 /// to the backend; photos go as signed URLs of the private storage bucket.
@@ -60,6 +18,13 @@ class CoachContext {
   final MacroGoals goals;
   final List<CheckIn> checkIns;
   final List<DiaryEntry> diary; // last 7 days
+
+  /// Food log of the last 14 days, for root causes (e.g. what was eaten
+  /// before a symptom the user reports).
+  final List<DiaryEntry> foodHistory;
+
+  /// The coach's earlier assessments, newest last.
+  final List<String> previousAssessments;
   final int mealsCompleted; // last 7 days
   final List<WorkoutLog> workouts; // all, for progress
   final List<CardioSession> cardio; // last 7 days
@@ -81,6 +46,8 @@ class CoachContext {
     this.steps = const [],
     this.waterMl = const [],
     this.activityGoals = const ActivityGoals(),
+    this.foodHistory = const [],
+    this.previousAssessments = const [],
   });
 
   int? get avgSteps {
@@ -141,15 +108,14 @@ class WeeklyReview {
 /// model, and stores the reply. The API key never ships in the app.
 abstract class CoachService {
   Future<WeeklyReview> weeklyReview(CoachContext context);
-  Future<String> chat(CoachContext context, List<CoachMessage> history, String message, {required bool lifeCoach});
+  Future<String> chat(CoachContext context, List<CoachMessage> history, String message);
 }
 
 String _f(double v, [int digits = 1]) => v.toStringAsFixed(digits);
 String _signed(double v, String unit) => '${v > 0 ? '+' : ''}${_f(v)} $unit';
 
-/// Rule-based stand-in that follows the same method as the persona, so the
-/// whole flow works offline. Photos are only checked for completeness here;
-/// judging them needs the real vision model.
+/// Rule-based stand-in used only when the app has no server (development and
+/// tests). The real coach is [RemoteCoachService].
 class MockCoachService implements CoachService {
   @override
   Future<WeeklyReview> weeklyReview(CoachContext c) async {
@@ -312,10 +278,7 @@ class MockCoachService implements CoachService {
     out.writeln('## Photos');
     final poses = last?.photos.keys.toSet() ?? {};
     if (poses.length == 3) {
-      out.writeln(
-        '• Front, side and back received – thank you. (Demo: the visual comparison with your previous photos '
-        'runs with the real AI on the server.)',
-      );
+      out.writeln('• Front, side and back received.');
     } else {
       final missing = PhotoPose.values.where((p) => !poses.contains(p)).map((p) => p.label.toLowerCase()).join(', ');
       out.writeln('• Missing: $missing. Photos tell me more than the scale – same spot, same light every week.');
@@ -329,14 +292,14 @@ class MockCoachService implements CoachService {
         out.writeln('• Win: “${last.wins}” – that\'s exactly the kind of progress that sticks. 🙌');
       }
       if (last.challenges.isNotEmpty) {
-        out.writeln('• Challenge: “${last.challenges}” – ${_replyToNote(last.challenges)}');
+        out.writeln('• Challenge: “${last.challenges}” – ${_replyToNote(last.challenges, c)}');
       }
       out.writeln();
     }
     if (last != null && last.notes.isNotEmpty) {
       out.writeln('## Your notes');
       out.writeln('“${last.notes}”');
-      out.writeln('• ${_replyToNote(last.notes)}');
+      out.writeln('• ${_replyToNote(last.notes, c)}');
       out.writeln();
     }
 
@@ -395,8 +358,57 @@ class MockCoachService implements CoachService {
     return WeeklyReview(out.toString(), proposedGoals: newGoals);
   }
 
-  String _replyToNote(String note) {
+  /// Foods in the log that commonly cause bloating, with how often they appear.
+  static const gutSuspects = [
+    'garlic',
+    'onion',
+    'beans',
+    'lentil',
+    'chickpea',
+    'cabbage',
+    'broccoli',
+    'cauliflower',
+    'milk',
+    'cheese',
+    'yogurt',
+    'wheat',
+    'bread',
+    'pasta',
+    'apple',
+    'pear',
+    'sweetener',
+    'protein bar',
+    'sugar-free',
+  ];
+
+  static Map<String, int> suspectsIn(List<DiaryEntry> food) {
+    final out = <String, int>{};
+    for (final e in food) {
+      final name = e.foodName.toLowerCase();
+      for (final s in gutSuspects) {
+        if (name.contains(s)) out[s] = (out[s] ?? 0) + 1;
+      }
+    }
+    return out;
+  }
+
+  String _replyToNote(String note, CoachContext c) {
     final n = note.toLowerCase();
+    final tracksCycle = c.checkIns.any((x) => x.cyclePhase != null && x.cyclePhase != 'Not tracking');
+    if (n.contains('bloat') || n.contains('gut') || n.contains('stomach') || n.contains('digest')) {
+      final named = gutSuspects.where(n.contains).toList();
+      final logged = suspectsIn(c.foodHistory.isEmpty ? c.diary : c.foodHistory);
+      final gutCondition = c.profile?.conditions.contains(Condition.gi) ?? false;
+      final parts = <String>[
+        if (named.isNotEmpty) 'You link it to ${named.join(' and ')} yourself – that is the first suspect.',
+        if (logged.isNotEmpty)
+          'In your log of the last two weeks: ${logged.entries.map((e) => '${e.key} ${e.value}×').join(', ')}.',
+        if (gutCondition) 'With the gut condition you told me about, these foods matter even more.',
+        'Test it: leave ${named.isNotEmpty ? named.first : 'the main suspect'} out for 2 weeks, note bloating '
+            'in your check-in, then bring it back in a small portion. If it continues, see your doctor or a dietitian.',
+      ];
+      return parts.join(' ');
+    }
     if (n.contains('miss') || n.contains('busy') || n.contains('work')) {
       return 'Busy weeks happen. Plan B: three 40-minute full-body sessions beat zero perfect ones.';
     }
@@ -406,7 +418,7 @@ class MockCoachService implements CoachService {
     if (n.contains('tired') || n.contains('sleep')) {
       return 'Tired weeks: keep the weights heavy but drop one set per exercise.';
     }
-    if (n.contains('period') || n.contains('cycle') || n.contains('bloat')) {
+    if (tracksCycle && (n.contains('period') || n.contains('cycle'))) {
       return 'Water retention around your cycle is normal – compare with the same phase last month, not last week.';
     }
     if (n.contains('pain') || n.contains('injur') || n.contains('hurt')) {
@@ -419,18 +431,9 @@ class MockCoachService implements CoachService {
   }
 
   @override
-  Future<String> chat(CoachContext c, List<CoachMessage> history, String message, {required bool lifeCoach}) async {
+  Future<String> chat(CoachContext c, List<CoachMessage> history, String message) async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
     final m = message.toLowerCase();
-    if (lifeCoach) {
-      if (m.contains('motivat')) {
-        return 'Motivation follows action. What is the smallest step you could take today, in the next hour?';
-      }
-      if (m.contains('stress')) {
-        return 'Thank you for sharing that. What is one thing on your plate this week you could drop, delegate or delay?';
-      }
-      return 'I hear you. If this week went really well, what would be different by Sunday? (Demo life coach – the real one runs on the AI.)';
-    }
     final g = c.goals;
     if (m.contains('protein') || m.contains('macro') || m.contains('calorie') || m.contains('kcal')) {
       return 'Your targets are ${g.kcal.round()} kcal: ${g.protein.round()} g protein, ${g.carbs.round()} g carbs, ${g.fat.round()} g fat. '
@@ -455,7 +458,7 @@ class MockCoachService implements CoachService {
     if (m.contains('pain') || m.contains('injur') || m.contains('hurt')) {
       return 'Please get that checked by a physio or doctor before loading it. Meanwhile we train what doesn\'t hurt – send me what you can do pain-free.';
     }
-    return 'Good question. (Demo coach: in the real app this answer comes from the AI, using your goal, food log, '
-        'check-ins, photos, training and activity.)';
+    return 'I can\'t reach the AI coach in this version of the app, so I can only answer questions about '
+        'macros, cardio, glutes, plateaus, hunger and pain here.';
   }
 }

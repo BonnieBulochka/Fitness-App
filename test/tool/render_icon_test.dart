@@ -1,4 +1,5 @@
-// Draws the app icon (Bonnie the maltipoo) and writes 1024 px PNGs.
+// Draws the original cartoon Bonnie icon and writes 1024 px PNGs. The app
+// now ships an AI-generated picture instead; running this overwrites it.
 // Run: flutter test test/tool/render_icon_test.dart --dart-define=OUT=assets/icon
 import 'dart:io';
 import 'dart:ui' as ui;

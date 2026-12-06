@@ -11,7 +11,7 @@ const termsText = '''
 
 ## 1. About these Terms
 
-1.1 These Terms and Conditions (the **Terms**) govern your use of the BonFit mobile application and related services (together, the **Service**). The Service is provided by an individual developer based in the Netherlands (**we**, **us**, **our**).
+1.1 These Terms and Conditions (the **Terms**) govern your use of the BonniFit mobile application and related services (together, the **Service**). The Service is provided by an individual developer based in the Netherlands (**we**, **us**, **our**).
 
 1.2 By creating an account or using the Service, you agree to these Terms. If you do not agree, do not use the Service.
 
@@ -210,7 +210,7 @@ const privacyText = '''
 
 ## 1. Who we are
 
-This Privacy Policy explains how BonFit ("we", "us"), handles personal data when you use the BonFit mobile app (the "Service"). We are the controller of the personal data described in this policy.
+This Privacy Policy explains how BonniFit ("we", "us"), handles personal data when you use the BonniFit mobile app (the "Service"). We are the controller of the personal data described in this policy.
 
 You can contact us about privacy through the in-app Help & Support chat.
 

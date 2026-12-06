@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fitness_app/data/local_store.dart';
 import 'package:fitness_app/models/account.dart';
+import 'package:fitness_app/models/progress.dart' show Recipe;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,6 +20,33 @@ import 'helpers.dart';
 /// In-memory server that behaves like `put_documents`: an older write never
 /// replaces a newer one.
 class FakeBackend implements Backend {
+  /// Answers of server functions, by name; records what was sent.
+  final functions = <String, Map<String, dynamic> Function(Map<String, dynamic>)>{};
+  final calls = <(String, Map<String, dynamic>)>[];
+  @override
+  Future<Map<String, dynamic>> callFunction(String name, Map<String, dynamic> body) async {
+    calls.add((name, body));
+    final f = functions[name];
+    if (f == null) throw const BackendException('This feature is not set up on the server yet.');
+    return f(body);
+  }
+
+  final shared = <String, Recipe>{};
+  final reports = <String>[];
+  @override
+  Future<List<Recipe>> fetchCommunityRecipes() async => shared.values.toList();
+  @override
+  Future<String?> publishRecipe(Recipe recipe, {List<int>? photo}) async {
+    final url = photo == null ? recipe.image : 'https://example.com/${recipe.id}.jpg';
+    shared[recipe.id] = recipe.copyWith(image: url);
+    return url;
+  }
+
+  @override
+  Future<void> unpublishRecipe(String id) async => shared.remove(id);
+  @override
+  Future<void> reportRecipe(String id, String reason) async => reports.add(id);
+
   final docs = <String, RemoteDoc>{};
   final consent = <String, ConsentLogEntry>{};
   BackendUser? user = const BackendUser(id: 'u1', email: 'kate@example.com');

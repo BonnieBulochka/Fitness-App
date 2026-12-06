@@ -177,9 +177,11 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
       final messenger = ScaffoldMessenger.of(context);
       if (missing.isEmpty) {
         if (!coach.hasReviewFor(checkIn.id)) {
-          coach.weeklyReview(forCheckIn: checkIn, notify: true);
+          coach.weeklyReview(forCheckIn: checkIn, notify: true).catchError((_) => null);
           messenger.showSnackBar(
-            const SnackBar(content: Text('Check-in complete! Your coach is reviewing it – see the Coach tab.')),
+            const SnackBar(
+              content: Text('Check-in complete! Your coach is analysing it – we\'ll let you know when it\'s ready.'),
+            ),
           );
         }
       } else {

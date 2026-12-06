@@ -172,7 +172,7 @@ class NotificationService {
     await init();
     await _plugin.show(
       id: _coachId,
-      title: 'Your coach replied to your check-in',
+      title: 'Your weekly assessment is ready',
       body: preview,
       notificationDetails: _remindersDetails,
     );

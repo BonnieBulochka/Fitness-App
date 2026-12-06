@@ -1,5 +1,6 @@
 import '../models/food.dart';
 import '../models/progress.dart';
+import 'cookbook_recipes.dart';
 import '../models/workout.dart';
 import 'exercise_catalog.dart';
 
@@ -592,6 +593,9 @@ final officialRecipes = <Recipe>[
     id: 'rec_overnight_oats',
     title: 'High-protein overnight oats',
     author: 'Coach',
+    category: 'Breakfast',
+    minutes: 5,
+    image: 'assets/recipes/rec_overnight_oats.jpg',
     servings: 1,
     official: true,
     visibility: RecipeVisibility.community,
@@ -612,6 +616,9 @@ final officialRecipes = <Recipe>[
     id: 'rec_chicken_bowl',
     title: 'Chicken quinoa power bowl',
     author: 'Coach',
+    category: 'Savoury',
+    minutes: 30,
+    image: 'assets/recipes/rec_chicken_bowl.jpg',
     servings: 2,
     official: true,
     visibility: RecipeVisibility.community,
@@ -633,6 +640,7 @@ final officialRecipes = <Recipe>[
     fat: 21,
     carbs: 48,
   ),
+  ...cookbookRecipes,
 ];
 
 RoutineExercise _e(String id, int sets, int reps, {int rest = 90}) =>
