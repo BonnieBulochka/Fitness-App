@@ -125,7 +125,7 @@ Formatting: `dart format --line-length 120`. Lints: `flutter analyze` must stay 
 
 ### 4.2 First launch
 
-1. **Terms gate** (`terms_gate.dart`). The Terms and Conditions and the Privacy Policy (v1, 4 December 2026, in `legal_texts.dart`) are shown as scroll-to-accept documents. The bottom button scrolls a page at a time and becomes "I have read and accept" at the end. Each acceptance is written to the consent log with the document version. Changing a document requires bumping `termsVersion` / `privacyVersion` in `models/account.dart`, which makes everyone accept again.
+1. **Terms gate** (`terms_gate.dart`). The Terms and Conditions and the Privacy Policy (version of 7 December 2026, in `legal_texts.dart`) are shown as scroll-to-accept documents. The bottom button scrolls a page at a time and becomes "I have read and accept" at the end. Below them is one required tick: consent to process personal and health data, photos included. This is the only place these are asked, for guests and accounts alike. Each answer is written to the consent log with the document version. The gate comes back if the data consent is withdrawn. Changing a document requires bumping `termsVersion` / `privacyVersion` in `models/account.dart`, which makes everyone accept again.
 2. **Welcome** (`welcome_screen.dart`):
    - Create account
    - Continue as guest
@@ -135,7 +135,7 @@ Formatting: `dart format --line-length 120`. Lints: `flutter analyze` must stay 
 
 ### 4.3 Registration and sign-in
 
-- **Registration** (`register_screen.dart`): name and email, the two documents (mandatory, scroll to accept), then separate consents. Nothing is pre-ticked.
+- **Registration** (`register_screen.dart`): name and email, and an optional marketing-emails tick (not pre-ticked). The documents and data consents from first launch are kept, not asked again.
 - **Email code, no passwords** (`email_code_screen.dart`). `Backend.sendCode` emails a one-time sign-in and creates the account if the email is new. Two modes, chosen by `EMAIL_SIGN_IN` at build time:
   - `link` (default, Supabase's built-in sender): the user taps the link in the email, the app opens through its URL scheme, signs in and closes the screen.
   - `code`: the user types the 6-digit code. Needs a custom SMTP sender whose template shows `{{ .Token }}`.
@@ -148,10 +148,9 @@ Formatting: `dart format --line-length 120`. Lints: `flutter analyze` must stay 
 |---|---|---|
 | Terms and Conditions | Yes | First launch and after a new version |
 | Privacy Policy | Yes | First launch and after a new version |
-| Processing of personal and health data | Yes | Registration, or the first time a guest enters personal data |
-| Storage and processing of progress photos | Yes, for an account | Registration, or the first photo |
-| Reading Apple Health / Health Connect | No | When connecting Health |
-| Sharing data and photos with the AI provider | No | Registration, or when opening the AI coach |
+| Processing of personal and health data, photos included | Yes | First launch, one tick with the documents |
+| Reading Apple Health / Health Connect | No | Recorded when connecting Health (the system permission screen is the prompt) |
+| Sharing data and photos with the AI provider | No | When subscribing to the AI coach, with the disclosure of what is sent to OpenAI (`coach/ai_consent.dart`); again only after a withdrawal |
 | Marketing emails | No | Registration |
 
 How the consent log works:
@@ -365,10 +364,9 @@ Four free programmes: Glute focus, Back focus, Posture focus, Full body starter.
   - **Restore purchases**
   - **Unlock on this phone (debug builds only)**: shown only in debug builds, so the coach can be tested without the store.
 - Under the buttons: renewal terms, and the Terms of Use and Privacy Policy links.
-- After subscribing:
-  1. A one-time "How your AI coach works" explainer appears.
-  2. The AI-processing consent is asked if missing.
-  3. The **coach intake** questionnaire follows: focus areas, sleep hours, stress level, diet style, meals per day, allergies, injuries and notes.
+- Subscribing:
+  1. Before the purchase, "How your AI coach works" explains what is sent to the AI provider and asks the AI-processing consent (a required tick). It is skipped if the consent is already given.
+  2. The **coach intake** questionnaire follows: focus areas, sleep hours, stress level, diet style, meals per day, allergies, injuries and notes.
 - Coach screen controls:
   - assessment and chat history;
   - **Get a review of my week now**;

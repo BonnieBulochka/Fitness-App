@@ -134,13 +134,18 @@ Protein l2 g
       expect(Account(email: 'a@b.co', consent: _consent()).canTrack, isTrue);
     });
 
-    test('accepting the terms on first launch logs only the two documents', () async {
+    test('first launch logs the two documents and the data consents, nothing optional', () async {
       final c = await _container();
       c.read(accountProvider.notifier).acceptTerms();
-      expect(c.read(accountProvider).hasTermsAccepted, isTrue);
-      expect(c.read(accountProvider).hasDataConsent, isFalse);
+      expect(c.read(accountProvider).hasMandatoryConsents, isTrue);
+      expect(c.read(accountProvider).consent!.aiProcessing, isFalse);
       final log = c.read(consentLogProvider);
-      expect(log.map((e) => e.purpose), [ConsentPurpose.terms, ConsentPurpose.privacy]);
+      expect(log.map((e) => e.purpose), [
+        ConsentPurpose.terms,
+        ConsentPurpose.privacy,
+        ConsentPurpose.healthData,
+        ConsentPurpose.photos,
+      ]);
       expect(log.every((e) => e.granted && e.source == 'first launch'), isTrue);
     });
 

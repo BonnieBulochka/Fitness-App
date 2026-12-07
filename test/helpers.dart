@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// First launch: read both documents to the end and accept them.
+/// First launch: read both documents to the end, accept them and agree to
+/// the processing of personal and health data.
 Future<void> passTermsGate(WidgetTester tester) async {
   await tester.pumpAndSettle();
   for (final doc in ['gateTerms', 'gatePrivacy']) {
@@ -14,6 +15,9 @@ Future<void> passTermsGate(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('acceptDocument')));
     await tester.pumpAndSettle();
   }
+  await tester.ensureVisible(find.byKey(const Key('acceptDataProcessing')));
+  await tester.tap(find.byKey(const Key('acceptDataProcessing')));
+  await tester.pump();
   await tester.tap(find.byKey(const Key('acceptTermsGate')));
   await tester.pumpAndSettle();
 }

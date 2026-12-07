@@ -54,7 +54,8 @@ class FitnessApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final onboarded = ref.watch(onboardedProvider);
-    final termsAccepted = ref.watch(accountProvider.select((a) => a.hasTermsAccepted));
+    // Terms, privacy and the data consent, all asked on first launch.
+    final consented = ref.watch(accountProvider.select((a) => a.hasMandatoryConsents));
     // Starts cloud sync (does nothing when the cloud isn't configured).
     ref.watch(syncProvider.select((s) => s.enabled));
     return MaterialApp(
@@ -64,7 +65,7 @@ class FitnessApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ref.watch(themeModeProvider),
       builder: (context, child) => KeyboardDoneBar(child: child!),
-      home: !termsAccepted
+      home: !consented
           ? const TermsGateScreen()
           : onboarded
           ? const HomeShell()

@@ -8,7 +8,6 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/providers.dart';
 import '../../models/progress.dart';
-import '../onboarding/consent.dart';
 import '../../services/coach_controller.dart';
 import '../../services/health_service.dart';
 import '../../services/health_sync.dart';
@@ -81,9 +80,6 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
   double? _n(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.'));
 
   Future<void> _pickPhoto(PhotoPose pose) async {
-    // Progress photos need their own consent (guests too); they stay on this phone.
-    if (!await ensureDataConsent(context, ref, source: 'progress photo', photos: true)) return;
-    if (!mounted) return;
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(

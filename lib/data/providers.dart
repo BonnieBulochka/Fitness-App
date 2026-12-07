@@ -116,23 +116,31 @@ class AccountNotifier extends Notifier<Account> {
     _set(Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium));
   }
 
-  /// First launch: the Terms and the Privacy Policy are accepted (guests
-  /// too). Data and photo consents are asked when they are first needed.
+  /// First launch: the Terms and the Privacy Policy are accepted and the
+  /// processing of personal and health data (photos included) is agreed to,
+  /// guests too. Optional consents keep their answers.
   void acceptTerms({String source = 'first launch'}) {
     final before = state.consent;
     final after = ConsentRecord(
       termsVersion: termsVersion,
       privacyVersion: privacyVersion,
       acceptedAt: DateTime.now().toUtc(),
-      healthData: before?.healthData ?? false,
-      photos: before?.photos ?? false,
+      healthData: true,
+      photos: true,
       healthConnection: before?.healthConnection ?? false,
       aiProcessing: before?.aiProcessing ?? false,
       marketing: before?.marketing ?? false,
     );
-    _logConsent(before, after, source, state.email, only: {ConsentPurpose.terms, ConsentPurpose.privacy});
+    _logConsent(before, after, source, state.email, only: _askedAtLaunch);
     _set(Account(email: state.email, displayName: state.displayName, consent: after, premium: state.premium));
   }
+
+  static const _askedAtLaunch = {
+    ConsentPurpose.terms,
+    ConsentPurpose.privacy,
+    ConsentPurpose.healthData,
+    ConsentPurpose.photos,
+  };
 
   /// Appends one log line per purpose whose answer (or document version)
   /// changed. Terms and privacy are logged on every (re)acceptance.
@@ -152,7 +160,7 @@ class AccountNotifier extends Notifier<Account> {
           before == null || before.termsVersion != after.termsVersion || before.privacyVersion != after.privacyVersion;
       final changed = before == null || before.granted(p) != after.granted(p);
       final isDoc = p == ConsentPurpose.terms || p == ConsentPurpose.privacy;
-      if (isDoc ? !(docChanged || source == 'registration' || only != null) : !(changed || docChanged)) continue;
+      if (isDoc ? !(docChanged || only != null) : !(changed || docChanged)) continue;
       log.append(
         ConsentLogEntry(
           id: newId('consent'),

@@ -92,7 +92,7 @@ void main() {
   });
 
   group('UI', () {
-    testWidgets('first launch asks for the terms; a guest can then log food after agreeing to data use', (
+    testWidgets('first launch asks for the terms and the data consent; a guest can then log food straight away', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 2400);
@@ -109,7 +109,10 @@ void main() {
       expect(tester.widget<FilledButton>(accept).onPressed, isNull);
       await passTermsGate(tester);
       var log = LocalStore(p).readList('consent_log');
-      expect({for (final e in log) e['purpose']: e['granted']}, {'terms': true, 'privacy': true});
+      expect(
+        {for (final e in log) e['purpose']: e['granted']},
+        {'terms': true, 'privacy': true, 'healthData': true, 'photos': true},
+      );
       expect(log.every((e) => e['source'] == 'first launch' && e['subject'] == null), isTrue);
 
       await tester.tap(find.text('Continue as guest'));
@@ -119,20 +122,13 @@ void main() {
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('startLogging')));
-      await tester.pumpAndSettle();
-      // Terms are already accepted; only the data consent is asked.
-      expect(find.text('Read and accepted'), findsNWidgets(2));
-      await tester.tap(find.byKey(const Key('acceptHealth')));
-      await tester.pump();
-      await tester.tap(find.byKey(const Key('agreeConsent')));
-      await tester.pumpAndSettle();
+      // No second consent prompt: the diary is ready.
       expect(find.text('Breakfast'), findsOneWidget);
       log = LocalStore(p).readList('consent_log');
-      expect(log.where((e) => e['purpose'] == 'healthData' && e['granted'] == true), hasLength(1));
+      expect(log.where((e) => e['purpose'] == 'healthData'), hasLength(1));
     });
 
-    testWidgets('register needs both documents read to the end and both required consents; consent is logged', (
+    testWidgets('register asks only name, email and optional marketing; first-launch consents are kept', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1080, 2400);
@@ -144,46 +140,28 @@ void main() {
         ProviderScope(overrides: [localStoreProvider.overrideWithValue(LocalStore(p))], child: const FitnessApp()),
       );
       await passTermsGate(tester);
+      final before = LocalStore(p).readList('consent_log').length;
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
+      // The documents and data consents are not asked again.
+      for (final k in ['termsDoc', 'privacyDoc', 'acceptHealth', 'acceptPhotos', 'acceptDataProcessing']) {
+        expect(find.byKey(Key(k)), findsNothing);
+      }
 
       await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Alex');
       await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'alex@example.com');
-
-      Future<void> show(String key) async {
-        await tester.scrollUntilVisible(find.byKey(Key(key)), 200, scrollable: find.byType(Scrollable).first);
-        await tester.pumpAndSettle();
-      }
-
-      FilledButton button() => tester.widget<FilledButton>(find.byKey(const Key('registerButton')));
-
-      for (final doc in ['termsDoc', 'privacyDoc']) {
-        await show(doc);
-        await tester.tap(find.byKey(Key(doc)));
-        await tester.pumpAndSettle();
-        // Can't accept before reaching the end; the button scrolls down.
-        expect(find.byKey(const Key('acceptDocument')), findsNothing);
-        for (var i = 0; i < 300 && find.byKey(const Key('acceptDocument')).evaluate().isEmpty; i++) {
-          await tester.tap(find.byKey(const Key('scrollDocument')));
-          await tester.pumpAndSettle();
-        }
-        await tester.tap(find.byKey(const Key('acceptDocument')));
-        await tester.pumpAndSettle();
-        expect(find.text('Read and accepted'), findsWidgets);
-      }
-      await show('registerButton');
-      expect(button().onPressed, isNull, reason: 'data and photo consents still missing');
-
-      await show('acceptHealth');
-      await tester.tap(find.byKey(const Key('acceptHealth')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('acceptMarketing')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const Key('acceptMarketing')));
       await tester.pump();
-      expect(button().onPressed, isNull, reason: 'photo consent still missing');
-      await show('acceptPhotos');
-      await tester.tap(find.byKey(const Key('acceptPhotos')));
-      await tester.pump();
-      await show('registerButton');
-      expect(button().onPressed, isNotNull);
-
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('registerButton')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byKey(const Key('registerButton')));
       await tester.pumpAndSettle();
       expect(find.text('What\'s your goal?'), findsOneWidget);
@@ -192,10 +170,10 @@ void main() {
       expect(find.text('Food diary'), findsOneWidget);
 
       final log = LocalStore(p).readList('consent_log');
-      expect(log.map((e) => e['purpose']).toSet(), containsAll(['terms', 'privacy', 'healthData', 'photos']));
-      final registration = log.where((e) => e['source'] == 'registration');
-      expect(registration.map((e) => e['purpose']).toSet(), containsAll(['terms', 'privacy', 'healthData', 'photos']));
-      expect(registration.every((e) => e['subject'] == 'alex@example.com'), isTrue);
+      final added = log.skip(before).toList();
+      expect(added.map((e) => (e['purpose'], e['granted'], e['source'], e['subject'])), [
+        ('marketing', true, 'registration', 'alex@example.com'),
+      ]);
     });
 
     testWidgets('completing a set starts the rest countdown, a heavier set is a record', (tester) async {

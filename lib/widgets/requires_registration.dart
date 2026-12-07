@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
-import '../screens/onboarding/consent.dart';
 import '../screens/onboarding/register_screen.dart';
 import '../services/profile_photo.dart';
 
@@ -51,8 +50,7 @@ class AccountFeatureList extends StatelessWidget {
 Future<void> openRegistration(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterScreen()));
 
-/// Shows [child] only for registered users who accepted the current terms
-/// and every mandatory consent. Guests see what an account unlocks.
+/// Shows [child] only for registered users. Guests see what an account unlocks.
 class RequiresRegistration extends ConsumerWidget {
   const RequiresRegistration({super.key, required this.feature, required this.child, this.highlight});
 
@@ -64,34 +62,9 @@ class RequiresRegistration extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final account = ref.watch(accountProvider);
-    if (account.canTrack) return child;
+    // Registered users accepted every mandatory consent on first launch.
+    if (ref.watch(accountProvider).isRegistered) return child;
     final t = Theme.of(context);
-    if (account.isRegistered) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.lock_outline, size: 48),
-              const SizedBox(height: 12),
-              Text('One more step to use $feature', textAlign: TextAlign.center, style: t.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              const Text(
-                'Please accept the current Terms, Privacy Policy and the data and photo consents.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => ensureDataConsent(context, ref, source: 'updated terms', photos: true),
-                child: const Text('Review and accept'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -109,47 +82,6 @@ class RequiresRegistration extends ConsumerWidget {
         const SizedBox(height: 12),
         FilledButton(onPressed: () => openRegistration(context), child: const Text('Create free account')),
       ],
-    );
-  }
-}
-
-/// Shows [child] once the user (guest or not) agreed to the processing of
-/// personal and health data; until then, a short explanation and the button
-/// to agree.
-class RequiresDataConsent extends ConsumerWidget {
-  const RequiresDataConsent({super.key, required this.feature, required this.child});
-
-  final String feature;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(accountProvider).hasDataConsent) return child;
-    final t = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.health_and_safety_outlined, size: 48),
-            const SizedBox(height: 12),
-            Text('Start using $feature', textAlign: TextAlign.center, style: t.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            const Text(
-              'Food, workouts and activity are health data. We need your consent to store them on this phone. '
-              'No account needed.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('startLogging'),
-              onPressed: () => ensureDataConsent(context, ref, source: feature),
-              child: const Text('Agree and start'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -211,9 +143,7 @@ class ProfileButton extends ConsumerWidget {
 /// For actions (not screens) that need an account, e.g. AI food scanning.
 /// Returns true when the user may go ahead.
 Future<bool> requireAccount(BuildContext context, WidgetRef ref, {required String highlight}) async {
-  final a = ref.read(accountProvider);
-  if (a.canTrack) return true;
-  if (a.isRegistered) return ensureDataConsent(context, ref, source: highlight, photos: true);
+  if (ref.read(accountProvider).isRegistered) return true;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,

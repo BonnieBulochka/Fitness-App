@@ -5,7 +5,7 @@ import 'package:fitness_app/data/seed_data.dart';
 import 'package:fitness_app/models/account.dart';
 import 'package:fitness_app/models/food.dart';
 import 'package:fitness_app/models/workout.dart';
-import 'package:fitness_app/screens/onboarding/consent.dart';
+import 'package:fitness_app/screens/onboarding/terms_gate.dart';
 import 'package:fitness_app/screens/workouts/cardio_screen.dart';
 import 'package:fitness_app/screens/workouts/routine_editor_screen.dart';
 import 'package:fitness_app/services/label_parser.dart';
@@ -55,30 +55,20 @@ void main() {
       expect(kept.last['source'], 'account deletion');
     });
 
-    testWidgets('a guest is asked for consent before entering personal data', (tester) async {
+    testWidgets('first launch asks the documents and the data consent once, before anything else', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final store = LocalStore(await SharedPreferences.getInstance());
-      bool? result;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [localStoreProvider.overrideWithValue(store)],
-          child: MaterialApp(
-            home: Consumer(
-              builder: (context, ref, _) => TextButton(
-                onPressed: () async => result = await ensureDataConsent(context, ref, source: 'first workout'),
-                child: const Text('start'),
-              ),
-            ),
-          ),
+          child: const MaterialApp(home: TermsGateScreen()),
         ),
       );
-      await tester.tap(find.text('start'));
       await tester.pumpAndSettle();
-      expect(find.text('Before you continue'), findsOneWidget);
-      FilledButton agree() => tester.widget<FilledButton>(find.byKey(const Key('agreeConsent')));
-      expect(agree().onPressed, isNull);
+      FilledButton accept() => tester.widget<FilledButton>(find.byKey(const Key('acceptTermsGate')));
+      expect(accept().onPressed, isNull);
 
-      for (final doc in ['termsDoc', 'privacyDoc']) {
+      for (final doc in ['gateTerms', 'gatePrivacy']) {
         await tester.tap(find.byKey(Key(doc)));
         await tester.pumpAndSettle();
         for (var i = 0; i < 300 && find.byKey(const Key('acceptDocument')).evaluate().isEmpty; i++) {
@@ -88,29 +78,20 @@ void main() {
         await tester.tap(find.byKey(const Key('acceptDocument')));
         await tester.pumpAndSettle();
       }
-      for (final k in ['acceptHealth', 'acceptPhotos']) {
-        await tester.ensureVisible(find.byKey(Key(k)));
-        await tester.tap(find.byKey(Key(k)));
-        await tester.pump();
-      }
-      expect(agree().onPressed, isNotNull);
-      await tester.tap(find.byKey(const Key('agreeConsent')));
+      expect(accept().onPressed, isNull, reason: 'the data consent is required too');
+      await tester.ensureVisible(find.byKey(const Key('acceptDataProcessing')));
+      await tester.tap(find.byKey(const Key('acceptDataProcessing')));
+      await tester.pump();
+      expect(accept().onPressed, isNotNull);
+      await tester.tap(find.byKey(const Key('acceptTermsGate')));
       await tester.pumpAndSettle();
-      expect(result, isTrue);
+
       final log = store.readList('consent_log');
-      expect(log.every((e) => e['source'] == 'first workout' && e['subject'] == null), isTrue);
-      // Optional consents are logged too, as declined.
+      expect(log.every((e) => e['source'] == 'first launch' && e['subject'] == null), isTrue);
+      // Only what was asked is logged; AI and marketing are asked elsewhere.
       expect(
         {for (final e in log) e['purpose']: e['granted']},
-        {
-          'terms': true,
-          'privacy': true,
-          'healthData': true,
-          'photos': true,
-          'healthConnection': false,
-          'aiProcessing': false,
-          'marketing': false,
-        },
+        {'terms': true, 'privacy': true, 'healthData': true, 'photos': true},
       );
     });
   });

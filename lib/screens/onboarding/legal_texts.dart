@@ -70,7 +70,7 @@ const termsText = '''
 
 ## 6. Your data, photos and health apps
 
-6.1 Using the AI Coach involves processing health-related personal data, such as body measurements, progress photos and activity data. We only do this with your explicit consent, which we ask for separately in the app before you first upload a photo or connect Apple Health or Health Connect. You can withdraw consent at any time in your device settings or through the in-app Help & Support chat; this will switch off the features that depend on it but will not affect processing carried out before withdrawal.
+6.1 Using the AI Coach involves processing health-related personal data, such as body measurements, progress photos and activity data. We only do this with your explicit consent. You give it when you first open the app, together with accepting these Terms and the Privacy Notice. Sending your data to our AI provider for the AI Coach needs a separate consent, which we ask for when you subscribe. You can withdraw consent at any time in Settings → Privacy or through the in-app Help & Support chat; this will switch off the features that depend on it but will not affect processing carried out before withdrawal.
 
 6.2 **Where your data is stored. If you use the Service without an account or without a Premium subscription, everything you enter (including photos, measurements and diary entries) is stored only on your device. We do not receive or hold that data, and we cannot access, back up or recover it if your device is lost, damaged or reset, or if you delete the app. If you subscribe to Premium and use the AI Coach, the data the AI Coach needs (including progress photos, measurements, food logs and activity data) is stored in encrypted form by our hosting provider in the European Economic Area and sent to our AI providers for analysis.** We do not use your photos to identify you, and we do not use facial recognition.
 
@@ -244,13 +244,14 @@ Because we hold no copy, we cannot recover this data if your device is lost, dam
 ## 5. Why we use your data and our legal bases
 
 - **Creating and managing your account and subscription:** performance of our contract with you (Art. 6(1)(b) GDPR).
-- **Analysing your check-ins and generating training and meal plans with the AI Coach, including AI meal scanning:** your explicit consent (Art. 6(1)(a) and Art. 9(2)(a)).
+- **Storing and processing the food, workouts, measurements, photos and activity data you enter in the app:** your explicit consent, given when you first open the app (Art. 6(1)(a) and Art. 9(2)(a)).
+- **Analysing your check-ins and generating training and meal plans with the AI Coach, including AI meal scanning:** your explicit consent, given separately when you subscribe to the AI Coach (Art. 6(1)(a) and Art. 9(2)(a)).
 - **Reading activity data from Apple Health or Health Connect:** your explicit consent (Art. 6(1)(a) and Art. 9(2)(a)).
 - **Answering support requests:** performance of our contract (Art. 6(1)(b)).
 - **Keeping the Service secure and fixing errors:** our legitimate interest in running a working, secure app (Art. 6(1)(f)).
 - **Complying with legal obligations and defending legal claims:** legal obligation (Art. 6(1)(c)); legitimate interests (Art. 6(1)(f)); Art. 9(2)(f) for health data.
 
-You can use the free features without giving consent to health data processing. Without that consent, the AI Coach cannot work.
+The app cannot be used without consent to process your personal and health data, because tracking is what it does. Sharing your data with our AI provider is optional: without that consent, the AI Coach cannot work, and everything else still does.
 
 ## 6. The AI Coach and automated processing
 
@@ -292,7 +293,7 @@ Premium users' data is stored in the European Economic Area. When a provider pro
 
 Depending on where you live, you have the right to access, correct, delete or export your personal data, to restrict or object to certain processing, and to withdraw your consent at any time without affecting processing that has already taken place. To exercise these rights, contact us through the in-app Help & Support chat. We reply within one month.
 
-You can withdraw consent to health data processing by turning off the AI Coach or the health app connection, or by contacting us.
+You can withdraw your consents at any time in Settings → Privacy (health data processing, AI processing, the health app connection), or by contacting us.
 
 ## 12. Security
 

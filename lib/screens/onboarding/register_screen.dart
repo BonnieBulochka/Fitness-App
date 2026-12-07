@@ -6,11 +6,11 @@ import 'email_code_screen.dart';
 import '../../backend/sync_controller.dart';
 import '../../data/providers.dart';
 import '../../services/social_auth.dart';
-import 'consent.dart';
 import 'questionnaire_screen.dart';
 
-/// Registration with mandatory, scroll-to-accept Terms and Privacy Policy and
-/// separate, granular consents. Pops `true` on success.
+/// Registration: name and email, plus the optional marketing emails. The
+/// Terms, Privacy Policy and data consents were already given on first
+/// launch, so they are not asked again. Pops `true` on success.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
@@ -35,13 +35,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     });
   }
 
-  late final _choices = ConsentChoices(ref.read(accountProvider).consent);
+  /// Terms, privacy and the data consents were given on first launch; only
+  /// the optional marketing emails are asked here.
+  late bool _marketing = ref.read(accountProvider).consent?.marketing ?? false;
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
-    _choices.dispose();
     super.dispose();
   }
 
@@ -52,7 +53,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   bool get _socialSoon => ref.read(syncProvider).enabled;
 
   Future<void> _submit() async {
-    if (_busy || !_form.currentState!.validate() || !_choices.complete) return;
+    if (_busy || !_form.currentState!.validate()) return;
     final email = _email.text.trim().toLowerCase(), name = _name.text.trim();
     // With the cloud connected, the email is proven with a one-time code
     // (no passwords). Apple / Google sign-in stays on this phone for now.
@@ -81,7 +82,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       );
       if (ok != true || !mounted) return;
     }
-    ref.read(accountProvider.notifier).register(email: email, name: name, consent: _choices.toRecord());
+    final consent = ref.read(accountProvider).consent!;
+    ref
+        .read(accountProvider.notifier)
+        .register(
+          email: email,
+          name: name,
+          consent: consent.copyWith(marketing: _marketing),
+        );
     // Straight into the questionnaire; the caller already sees success.
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const QuestionnaireScreen()), result: true);
   }
@@ -134,8 +142,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 child: ListTile(
                   leading: Icon(_social!.provider == SocialProvider.apple ? Icons.apple : Icons.account_circle),
                   title: Text('Signed in with ${_social!.provider == SocialProvider.apple ? 'Apple' : 'Google'}'),
-                  subtitle: Text('${_social!.email}\nAccept the terms below to finish.'),
-                  isThreeLine: true,
+                  subtitle: Text(_social!.email),
                   trailing: TextButton(onPressed: () => setState(() => _social = null), child: const Text('Change')),
                 ),
               ),
@@ -151,31 +158,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               validator: (v) =>
                   v != null && RegExp(r'^\S+@\S+\.\S+$').hasMatch(v.trim()) ? null : 'Enter a valid email',
             ),
-            const SizedBox(height: 24),
-            ConsentSection(choices: _choices),
             const SizedBox(height: 16),
-            ListenableBuilder(
-              listenable: _choices,
-              builder: (context, _) => FilledButton(
-                key: const Key('registerButton'),
-                onPressed: _choices.complete && !_busy ? _submit : null,
-                child: _busy
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Create account'),
-              ),
+            CheckboxListTile(
+              key: const Key('acceptMarketing'),
+              value: _marketing,
+              onChanged: (v) => setState(() => _marketing = v!),
+              title: const Text('Send me tips and offers by email. Optional'),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
             ),
-            ListenableBuilder(
-              listenable: _choices,
-              builder: (context, _) => _choices.complete
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Read and accept both documents and tick the two required consents to continue.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const Key('registerButton'),
+              onPressed: _busy ? null : _submit,
+              child: _busy
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Create account'),
             ),
           ],
         ),

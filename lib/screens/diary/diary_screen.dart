@@ -23,16 +23,10 @@ class DiaryScreen extends ConsumerWidget {
         title: const Text('Food diary'),
         actions: [
           // Food is added with the "+" of each meal.
-          if (!ref.watch(accountProvider).hasDataConsent)
-            IconButton(
-              tooltip: 'Food library',
-              icon: const Icon(Icons.menu_book_outlined),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FoodSearchScreen())),
-            ),
           const ProfileButton(),
         ],
       ),
-      body: const RequiresDataConsent(feature: 'the food diary', child: _DiaryBody()),
+      body: const _DiaryBody(),
     );
   }
 }

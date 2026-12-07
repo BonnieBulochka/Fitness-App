@@ -1,6 +1,6 @@
 /// Versions of the legal documents. Bump a version to require re-acceptance.
-const termsVersion = '2026-12-04';
-const privacyVersion = '2026-12-04';
+const termsVersion = '2026-12-07';
+const privacyVersion = '2026-12-07';
 
 const currentTermsVersion = termsVersion;
 const currentPrivacyVersion = privacyVersion;
@@ -172,6 +172,11 @@ class Account {
   /// The current Terms and Privacy Policy were accepted (asked on first launch,
   /// guests included).
   bool get hasTermsAccepted => consent?.termsCurrent ?? false;
+
+  /// Everything asked on first launch: the current Terms and Privacy Policy
+  /// and the consent to process personal and health data, photos included.
+  /// The app can't be used without it.
+  bool get hasMandatoryConsents => consent?.isCurrent ?? false;
 
   /// Consent to process personal and health data is in place, so food,
   /// workouts and activity can be logged (guests can give it too, the first

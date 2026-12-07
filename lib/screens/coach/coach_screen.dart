@@ -1,4 +1,7 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
+
+import 'ai_consent.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -160,39 +163,6 @@ class _Paywall extends ConsumerWidget {
   }
 }
 
-/// Shown once when the user subscribes: what the AI coach does with their
-/// data each week. Returns false if they step back.
-Future<bool> showAiCoachIntro(BuildContext context) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      key: const Key('aiCoachIntro'),
-      icon: const Icon(Icons.auto_awesome, size: 40),
-      title: const Text('How your AI coach works'),
-      content: const SingleChildScrollView(
-        child: Text(
-          'Every week, after your check-in, the AI coach:\n\n'
-          '• compares your new front, side and back photos with your previous ones\n'
-          '• analyses the changes together with everything in the app: workouts, food log, '
-          'steps and workouts from Apple Health, and your check-in answers and notes\n'
-          '• explains what the changes mean and adjusts your plan for next week\n\n'
-          'It is an AI, not a person, and not medical advice. Your photos and data are sent to our AI provider '
-          'only for this, and are never used to train AI models. We\'ll notify you when your assessment is ready.',
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
-        FilledButton(
-          key: const Key('aiCoachIntroOk'),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Got it – continue'),
-        ),
-      ],
-    ),
-  );
-  return ok ?? false;
-}
-
 class _CoachBody extends ConsumerStatefulWidget {
   const _CoachBody();
 
@@ -270,11 +240,9 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
               ),
               const SizedBox(height: 12),
               FilledButton(
-                onPressed: () {
-                  final c = ref.read(accountProvider).consent!;
-                  ref.read(accountProvider.notifier).updateConsent(c.copyWith(aiProcessing: true), source: 'AI coach');
-                },
-                child: const Text('I consent'),
+                key: const Key('giveAiConsent'),
+                onPressed: () => askAiConsent(context, ref, source: 'AI coach'),
+                child: const Text('Review and consent'),
               ),
             ],
           ),
@@ -496,7 +464,8 @@ class _SubscribeButtonsState extends ConsumerState<_SubscribeButtons> {
           onPressed: sub.busy
               ? null
               : () async {
-                  if (!await showAiCoachIntro(context)) return;
+                  // The AI disclosure and consent come before the purchase.
+                  if (!await askAiConsent(context, ref, source: 'AI coach subscription')) return;
                   await ref.read(subscriptionProvider.notifier).buy();
                 },
           child: sub.busy

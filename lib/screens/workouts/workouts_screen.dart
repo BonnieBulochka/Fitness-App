@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../../data/providers.dart';
 import '../../widgets/requires_registration.dart';
 import '../../services/achievements.dart';
-import '../onboarding/consent.dart';
 import 'cardio_screen.dart';
 import 'exercise_library_screen.dart';
 import 'routine_editor_screen.dart';
@@ -32,7 +31,6 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> with SingleTick
   @override
   Widget build(BuildContext context) {
     final cardio = _tabs.index == 1;
-    final canLog = ref.watch(accountProvider).hasDataConsent;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Workouts'),
@@ -53,26 +51,17 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> with SingleTick
           ],
         ),
       ),
-      floatingActionButton: cardio && !canLog
-          ? null
-          : FloatingActionButton.extended(
-              heroTag: null,
-              icon: const Icon(Icons.add),
-              label: Text(cardio ? 'Log cardio' : 'New routine'),
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => cardio ? const CardioFormScreen() : const RoutineEditorScreen()),
-                );
-                if (context.mounted) await celebrateGoals(context, ref);
-              },
-            ),
-      body: TabBarView(
-        controller: _tabs,
-        children: const [
-          _RoutineList(),
-          RequiresDataConsent(feature: 'cardio logging', child: CardioList()),
-        ],
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: null,
+        icon: const Icon(Icons.add),
+        label: Text(cardio ? 'Log cardio' : 'New routine'),
+        onPressed: () async {
+          await Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => cardio ? const CardioFormScreen() : const RoutineEditorScreen()));
+          if (context.mounted) await celebrateGoals(context, ref);
+        },
       ),
+      body: TabBarView(controller: _tabs, children: const [_RoutineList(), CardioList()]),
     );
   }
 }
@@ -145,9 +134,6 @@ class _RoutineList extends ConsumerWidget {
                         iconSize: 28,
                         icon: const Icon(Icons.play_arrow),
                         onPressed: () async {
-                          // Weights and reps are personal data.
-                          if (!await ensureDataConsent(context, ref, source: 'first workout')) return;
-                          if (!context.mounted) return;
                           final go = await Navigator.of(context)
                               .push<bool>(MaterialPageRoute(builder: (_) => WarmUpScreen(routine: r)));
                           if (go != true || !context.mounted) return;

@@ -18,6 +18,7 @@ import '../../services/health_sync.dart';
 import '../../services/nutrition_safety.dart';
 import '../../services/profile_photo.dart';
 import '../../services/subscription.dart';
+import '../coach/ai_consent.dart';
 import '../onboarding/consent.dart';
 import '../onboarding/legal_texts.dart';
 import '../onboarding/questionnaire_screen.dart';
@@ -69,11 +70,7 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('My goal, body & activity'),
             subtitle: Text(ref.watch(profileProvider)?.goal.label ?? 'Not filled in yet'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              if (!await ensureDataConsent(context, ref, source: 'goal questionnaire')) return;
-              if (!context.mounted) return;
-              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen()));
-            },
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen())),
           ),
           if (account.canTrack && account.premium)
             ListTile(
@@ -158,7 +155,9 @@ class SettingsScreen extends ConsumerWidget {
               secondary: const Icon(Icons.auto_awesome_outlined),
               title: const Text('AI processing of my data and photos'),
               value: consent.aiProcessing,
-              onChanged: (v) => ref.read(accountProvider.notifier).updateConsent(consent.copyWith(aiProcessing: v)),
+              onChanged: (v) => v
+                  ? askAiConsent(context, ref, source: 'settings – privacy')
+                  : ref.read(accountProvider.notifier).updateConsent(consent.copyWith(aiProcessing: false)),
             ),
             SwitchListTile(
               secondary: const Icon(Icons.mail_outline),
@@ -559,9 +558,9 @@ Future<void> _withdrawHealthData(BuildContext context, WidgetRef ref) async {
     builder: (ctx) => AlertDialog(
       title: const Text('Withdraw consent to process health data?'),
       content: const Text(
-        'From now on the app stops processing your health data: Apple Health is disconnected, and logging food, '
-        'workouts, weight or check-ins asks for your consent again first. Your withdrawal is saved in the consent '
-        'log.\n\nData you already entered is not deleted by this. To erase it, use "Delete all data" below.',
+        'From now on the app stops processing your health data and Apple Health is disconnected. The app can\'t '
+        'be used until you give your consent again on the start screen. Your withdrawal is saved in the consent '
+        'log.\n\nData you already entered is not deleted by this. To erase it, use "Delete all data" in Settings.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -619,7 +618,6 @@ class _HealthTile extends ConsumerWidget {
         title: const Text('Connect Apple Health / Health Connect'),
         subtitle: const Text('Steps and watch workouts are then imported automatically'),
         onTap: () async {
-          if (!await ensureDataConsent(context, ref, source: 'health import')) return;
           try {
             final ok = await sync.connect();
             messenger.showSnackBar(
@@ -696,7 +694,6 @@ class _Avatar extends ConsumerWidget {
     if (choice == null || !context.mounted) return;
     final notifier = ref.read(profilePhotoProvider.notifier);
     if (choice == 'remove') return notifier.clear();
-    if (!await ensureDataConsent(context, ref, source: 'profile photo', photos: true)) return;
     final picked = await ImagePicker().pickImage(
       source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
       preferredCameraDevice: CameraDevice.front,

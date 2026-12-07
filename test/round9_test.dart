@@ -6,7 +6,7 @@ import 'package:fitness_app/models/coach.dart';
 import 'package:fitness_app/models/food.dart';
 import 'package:fitness_app/models/profile.dart';
 import 'package:fitness_app/models/progress.dart';
-import 'package:fitness_app/screens/coach/coach_screen.dart';
+import 'package:fitness_app/screens/coach/ai_consent.dart';
 import 'package:fitness_app/screens/onboarding/consent.dart';
 import 'package:fitness_app/screens/onboarding/legal_texts.dart';
 import 'package:fitness_app/services/coach_controller.dart';
@@ -169,14 +169,22 @@ void main() {
       expect(find.byKey(const Key('acceptDocument')), findsOneWidget);
     });
 
-    testWidgets('subscribing first explains what the AI coach does with photos and data', (tester) async {
+    testWidgets('subscribing first explains the AI coach and asks the AI consent, which is logged', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = LocalStore(await SharedPreferences.getInstance());
+      final c = ProviderContainer(overrides: [localStoreProvider.overrideWithValue(store)]);
+      addTearDown(c.dispose);
+      c.read(accountProvider.notifier).acceptTerms();
       var result = false;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () async => result = await showAiCoachIntro(context),
-              child: const Text('Subscribe'),
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(
+            home: Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () async => result = await askAiConsent(context, ref, source: 'AI coach subscription'),
+                child: const Text('Subscribe'),
+              ),
             ),
           ),
         ),
@@ -185,9 +193,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('aiCoachIntro')), findsOneWidget);
       expect(find.textContaining('compares your new front, side and back photos'), findsOneWidget);
+      expect(find.textContaining('OpenAI'), findsOneWidget);
+      FilledButton ok() => tester.widget<FilledButton>(find.byKey(const Key('aiCoachIntroOk')));
+      expect(ok().onPressed, isNull, reason: 'the consent must be ticked');
+      await tester.ensureVisible(find.byKey(const Key('acceptAiProcessing')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('acceptAiProcessing')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('aiCoachIntroOk')));
       await tester.pumpAndSettle();
       expect(result, isTrue);
+      expect(c.read(accountProvider).consent!.aiProcessing, isTrue);
+      final last = c.read(consentLogProvider).last;
+      expect((last.purpose, last.granted, last.source), (ConsentPurpose.aiProcessing, true, 'AI coach subscription'));
+
+      // Already given: not asked again.
+      await tester.tap(find.text('Subscribe'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('aiCoachIntro')), findsNothing);
     });
   });
 
