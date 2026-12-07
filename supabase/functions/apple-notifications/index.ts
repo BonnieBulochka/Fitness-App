@@ -21,7 +21,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import * as x509 from "npm:@peculiar/x509@1.12.3";
 
-const PRODUCT_ID = "bonnifit_ai_monthly";
+const PRODUCT_ID = "bonnifit_ai_monthly_v2";
 const IOS_BUNDLE_ID = "com.bonnifit.app";
 // SHA-256 of "Apple Root CA - G3".
 const APPLE_ROOT_G3_SHA256 = "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179";

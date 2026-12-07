@@ -20,7 +20,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import * as x509 from "npm:@peculiar/x509@1.12.3";
 
-const PRODUCT_ID = "bonnifit_ai_monthly";
+const PRODUCT_ID = "bonnifit_ai_monthly_v2";
 const IOS_BUNDLE_ID = "com.bonnifit.app";
 const ANDROID_PACKAGE = "com.fitnessapp.fitness_app";
 // SHA-256 of "Apple Root CA - G3", which signs App Store transactions.

@@ -130,7 +130,7 @@ Welcome to BonniFit! Count calories and macros, log your workouts, check in week
 | Field | Text |
 |---|---|
 | Reference name | BonniFit AI monthly |
-| Product ID | `bonnifit_ai_monthly` |
+| Product ID | `bonnifit_ai_monthly_v2` |
 | Display name (max 30) | `BonniFit AI` |
 | Description (max 45) | `Weekly AI coach review, chat and cloud backup` (45/45) |
 
@@ -223,7 +223,7 @@ BonniFit gives general fitness and nutrition information and is not a medical de
 
 | Field | Text |
 |---|---|
-| Product ID | `bonnifit_ai_monthly` |
+| Product ID | `bonnifit_ai_monthly_v2` |
 | Name | `BonniFit AI` |
 | Benefits (max 4 × 40 chars) | `Weekly AI review of your progress` / `Safe calorie and macro adjustments` / `Chat with your AI coach` / `Cloud backup of your data` |
 

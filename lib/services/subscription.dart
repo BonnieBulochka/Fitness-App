@@ -11,7 +11,7 @@ import '../data/providers.dart';
 /// The AI coach (weekly assessment and chat) is one auto-renewing monthly
 /// subscription. Create a product with this ID in App Store Connect and in
 /// Google Play Console, priced at US$7.99 a month.
-const aiSubscriptionId = 'bonnifit_ai_monthly';
+const aiSubscriptionId = 'bonnifit_ai_monthly_v2';
 
 /// Shown until the store answers (and if it can't), so the paywall always
 /// states the price. The store's own localized price wins when it has one.

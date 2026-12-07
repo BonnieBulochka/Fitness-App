@@ -26,7 +26,7 @@ Identifiers:
 |---|---|---|
 | App name | BonniFit | BonniFit |
 | Bundle / package | `com.bonnifit.app` | `com.fitnessapp.fitness_app` |
-| Subscription product | `bonnifit_ai_monthly` | `bonnifit_ai_monthly` |
+| Subscription product | `bonnifit_ai_monthly_v2` | `bonnifit_ai_monthly_v2` |
 
 Back end: Supabase project `cnjbvzadidvrrybemabf` (Auth, Postgres, Storage, Edge Functions). AI provider: OpenAI (default model `gpt-5`).
 
@@ -413,7 +413,7 @@ The OpenAI key exists only as a Supabase secret (`OPENAI_API_KEY`) and never shi
 
 ### 12.1 Product
 
-`bonnifit_ai_monthly` is one auto-renewing monthly subscription at US$7.99. It covers the AI coach and cloud backup. It must be created in App Store Connect and Google Play Console (section 14).
+`bonnifit_ai_monthly_v2` is one auto-renewing monthly subscription at US$7.99. It covers the AI coach and cloud backup. It must be created in App Store Connect and Google Play Console (section 14).
 
 ### 12.2 App flow (`services/subscription.dart`)
 
@@ -498,7 +498,7 @@ The app can never set `premium` itself.
 
 | Item | State |
 |---|---|
-| Store products | `bonnifit_ai_monthly` still has to be created in App Store Connect and Play Console (US$7.99, auto-renewing). Until then the store answers "not available" and the paywall shows the fallback price. |
+| Store products | `bonnifit_ai_monthly_v2` still has to be created in App Store Connect and Play Console (US$7.99, auto-renewing). Until then the store answers "not available" and the paywall shows the fallback price. |
 | Google verification | The `GOOGLE_SERVICE_ACCOUNT_JSON` secret is not set. Android purchases can't be verified until it is. |
 | Apple notifications URL | Must be entered in App Store Connect once the app record exists. |
 | End-to-end purchase test | Not done yet. It needs sandbox / licence testers and a signed-in account. |
