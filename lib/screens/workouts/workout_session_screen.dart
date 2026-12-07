@@ -33,14 +33,25 @@ class _SetRow {
 }
 
 class _ExerciseBlock {
-  _ExerciseBlock(this.item, this.exercise, this.rows, this.previous);
+  _ExerciseBlock(this.item, this.exercise, this.rows, this.previous, {this.fromRoutine = true});
   final RoutineExercise item;
   final Exercise exercise;
   final List<_SetRow> rows;
   final List<SetLog> previous;
 
+  /// Part of the routine, not added during this workout.
+  final bool fromRoutine;
+
+  /// Removed during this workout: hidden, not saved, and (if it is part of
+  /// the routine) left in the routine as it was.
+  bool removed = false;
+
   bool get timed => item.isTimed(exercise);
   bool get bodyweight => exercise.equipment.toLowerCase().contains('bodyweight');
+
+  /// Core work is often done without extra weight, so kg is optional.
+  bool get core => exercise.muscleGroup.toLowerCase() == 'core';
+  bool get weightOptional => timed || bodyweight || core;
 }
 
 /// 1:05:09 or 42:17.
@@ -84,16 +95,28 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
-  _ExerciseBlock _block(RoutineExercise item) {
+  /// The exercises still in this workout.
+  List<_ExerciseBlock> get _active => [
+    for (final b in _blocks)
+      if (!b.removed) b,
+  ];
+
+  _ExerciseBlock _block(RoutineExercise item, {bool fromRoutine = true}) {
     final prev = lastPerformance(item.exerciseId, ref.read(workoutLogsProvider));
     final ex = exerciseById(item.exerciseId);
-    return _ExerciseBlock(item, ex, [
-      for (var i = 0; i < item.sets; i++)
-        _SetRow(
-          kgHint: _num(i < prev.length ? prev[i].weightKg ?? item.weightKg : item.weightKg),
-          repsHint: item.isTimed(ex) ? '${item.durationSeconds ?? 45}' : '${item.reps ?? 10}',
-        ),
-    ], prev);
+    return _ExerciseBlock(
+      item,
+      ex,
+      [
+        for (var i = 0; i < item.sets; i++)
+          _SetRow(
+            kgHint: _num(i < prev.length ? prev[i].weightKg ?? item.weightKg : item.weightKg),
+            repsHint: item.isTimed(ex) ? '${item.durationSeconds ?? 45}' : '${item.reps ?? 10}',
+          ),
+      ],
+      prev,
+      fromRoutine: fromRoutine,
+    );
   }
 
   /// Adds an exercise in the middle of the workout.
@@ -110,8 +133,41 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
             reps: last.isEmpty ? 10 : last.first.reps,
             weightKg: last.isEmpty ? null : last.first.weightKg,
           );
-    setState(() => _blocks.add(_block(item)));
+    setState(() => _blocks.add(_block(item, fromRoutine: false)));
     _say('${ex.name} added at the end');
+  }
+
+  /// Takes an exercise out of today's workout, with its sets.
+  Future<void> _removeExercise(_ExerciseBlock b) async {
+    final done = b.rows.where((r) => r.done).length;
+    if (done > 0) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Remove ${b.exercise.name}?'),
+          content: Text('The $done completed ${done == 1 ? 'set' : 'sets'} of this exercise will not be saved.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('confirmRemoveExercise'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => b.removed = true);
+    if (_restEndsAt != null) {
+      final next = _nextUp();
+      if (next == null) {
+        _skipRest();
+      } else {
+        NotificationService.instance.scheduleRestOver(after: _remaining, nextUp: next);
+      }
+    }
+    _say(b.fromRoutine ? '${b.exercise.name} removed from today\'s workout' : '${b.exercise.name} removed');
   }
 
   void _tick() {
@@ -154,8 +210,8 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     return d.isNegative ? Duration.zero : d;
   }
 
-  int get _doneCount => _blocks.fold(0, (a, b) => a + b.rows.where((r) => r.done).length);
-  int get _totalCount => _blocks.fold(0, (a, b) => a + b.rows.length);
+  int get _doneCount => _active.fold(0, (a, b) => a + b.rows.where((r) => r.done).length);
+  int get _totalCount => _active.fold(0, (a, b) => a + b.rows.length);
 
   SetLog? _toLog(_ExerciseBlock b, _SetRow r) {
     final kg = double.tryParse(r.kgValue.replaceAll(',', '.'));
@@ -167,7 +223,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
   }
 
   String? _nextUp() {
-    for (final b in _blocks) {
+    for (final b in _active) {
       final i = b.rows.indexWhere((r) => !r.done);
       if (i >= 0) {
         final r = b.rows[i];
@@ -190,7 +246,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       _say(b.timed ? 'Enter the seconds you held first' : 'Enter your reps first');
       return;
     }
-    if (!b.timed && !b.bodyweight && log.weightKg == null) {
+    if (!b.weightOptional && log.weightKg == null) {
       _say('Enter your working weight (kg) first');
       return;
     }
@@ -200,7 +256,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     // Records: compare with all earlier workouts plus sets already done today.
     final history = [
       for (final l in ref.read(workoutLogsProvider)) ...l.sets,
-      for (final other in _blocks)
+      for (final other in _active)
         for (final row in other.rows)
           if (row.done) ?_toLog(other, row),
     ];
@@ -279,7 +335,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
 
   void _finish() {
     final sets = [
-      for (final b in _blocks)
+      for (final b in _active)
         for (final r in b.rows)
           if (r.done) ?_toLog(b, r),
     ];
@@ -306,19 +362,23 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
         id: widget.routine.id,
         name: widget.routine.name,
         exercises: [
+          // An exercise skipped today stays in the routine as it was.
           for (final b in _blocks)
-            () {
-              final done = b.rows.where((r) => r.done).toList();
-              final last = done.isEmpty ? null : _toLog(b, done.last);
-              return RoutineExercise(
-                exerciseId: b.item.exerciseId,
-                sets: b.rows.length,
-                reps: b.timed ? null : (last?.reps ?? b.item.reps),
-                durationSeconds: b.timed ? (last?.durationSeconds ?? b.item.durationSeconds) : null,
-                weightKg: last?.weightKg ?? b.item.weightKg,
-                restSeconds: b.item.restSeconds,
-              );
-            }(),
+            if (b.removed && b.fromRoutine)
+              b.item
+            else if (!b.removed)
+              () {
+                final done = b.rows.where((r) => r.done).toList();
+                final last = done.isEmpty ? null : _toLog(b, done.last);
+                return RoutineExercise(
+                  exerciseId: b.item.exerciseId,
+                  sets: b.rows.length,
+                  reps: b.timed ? null : (last?.reps ?? b.item.reps),
+                  durationSeconds: b.timed ? (last?.durationSeconds ?? b.item.durationSeconds) : null,
+                  weightKg: last?.weightKg ?? b.item.weightKg,
+                  restSeconds: b.item.restSeconds,
+                );
+              }(),
         ],
       );
       if (ref.read(routinesProvider).any((r) => r.id == updated.id)) {
@@ -421,12 +481,13 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
             ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 48),
               children: [
-                if (_blocks.isEmpty)
+                if (_active.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Text('Add your first exercise to start.', textAlign: TextAlign.center),
                   ),
-                for (var bi = 0; bi < _blocks.length; bi++) _exerciseCard(bi, _blocks[bi]),
+                for (var bi = 0; bi < _blocks.length; bi++)
+                  if (!_blocks[bi].removed) _exerciseCard(bi, _blocks[bi]),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   key: const Key('addExerciseLive'),
@@ -521,6 +582,12 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                   ),
                 ),
                 TechniqueButton(exercise: b.exercise),
+                IconButton(
+                  key: Key('removeExercise_$bi'),
+                  tooltip: 'Remove exercise',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _removeExercise(b),
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -606,7 +673,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                 enabled: !r.done,
                 textAlign: TextAlign.center,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: deco(r.kgHint.isNotEmpty ? r.kgHint : (b.bodyweight || b.timed ? 'BW' : 'kg')),
+                decoration: deco(r.kgHint.isNotEmpty ? r.kgHint : (b.weightOptional ? 'BW' : 'kg')),
               ),
             ),
           ),

@@ -25,7 +25,7 @@ Identifiers:
 | | iOS | Android |
 |---|---|---|
 | App name | BonniFit | BonniFit |
-| Bundle / package | `com.befit.fitnessApp` | `com.fitnessapp.fitness_app` |
+| Bundle / package | `com.bonnifit.app` | `com.fitnessapp.fitness_app` |
 | Subscription product | `bonnifit_ai_monthly` | `bonnifit_ai_monthly` |
 
 Back end: Supabase project `cnjbvzadidvrrybemabf` (Auth, Postgres, Storage, Edge Functions). AI provider: OpenAI (default model `gpt-5`).

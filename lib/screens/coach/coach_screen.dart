@@ -458,6 +458,10 @@ class _Bubble extends StatelessWidget {
   }
 }
 
+/// Hides debug-only controls in debug builds used for store screenshots:
+/// `flutter build ios --simulator --dart-define=SCREENSHOT_MODE=true`.
+const _screenshotMode = bool.fromEnvironment('SCREENSHOT_MODE');
+
 /// Subscribe and restore, with the store's price. After a successful
 /// purchase the coach intake opens.
 class _SubscribeButtons extends ConsumerStatefulWidget {
@@ -504,7 +508,7 @@ class _SubscribeButtonsState extends ConsumerState<_SubscribeButtons> {
           onPressed: sub.busy ? null : () => ref.read(subscriptionProvider.notifier).restore(),
           child: const Text('Restore purchases'),
         ),
-        if (kDebugMode)
+        if (kDebugMode && !_screenshotMode)
           TextButton(
             onPressed: () => ref.read(accountProvider.notifier).setPremium(true),
             child: const Text('Unlock on this phone (debug builds only)'),
