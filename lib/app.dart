@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'backend/sync_controller.dart';
 import 'data/providers.dart';
+import 'services/subscription.dart';
 import 'services/coach_controller.dart';
 import 'services/health_sync.dart';
 import 'services/notification_service.dart';
@@ -130,6 +131,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       syncCheckInReminder(ref);
       ref.read(coachControllerProvider).reviewPendingCheckIn();
       ref.read(healthSyncProvider.notifier).run();
+      // Listen for store purchases (renewals, interrupted purchases) and
+      // re-check the AI subscription with the server.
+      ref.read(subscriptionProvider.notifier).refresh();
       _maybePromptSignUp();
       syncSignUpReminder(ref);
     });

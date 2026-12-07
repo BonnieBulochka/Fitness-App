@@ -102,10 +102,10 @@ class WeeklyReview {
 
 /// AI coach interface.
 ///
-/// Production: the app calls a Supabase Edge Function, which checks the
-/// subscription (RevenueCat webhook -> `entitlements` table) and AI consent,
+/// Production: the app calls the `coach` Supabase Edge Function, which checks
+/// the subscription (`profiles.premium`, set by `verify-purchase`) and AI consent,
 /// sends [coachPersona] plus [CoachContext.toJson] and the photos to the AI
-/// model, and stores the reply. The API key never ships in the app.
+/// model and returns its answer; the app stores it. The API key never ships in the app.
 abstract class CoachService {
   Future<WeeklyReview> weeklyReview(CoachContext context);
   Future<String> chat(CoachContext context, List<CoachMessage> history, String message);

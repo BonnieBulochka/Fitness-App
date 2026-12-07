@@ -13,7 +13,8 @@
 //   OPENAI_MODEL     optional, default "gpt-5" (must accept images)
 //   COACH_OPEN_BETA  optional, "true" lets any signed-in user with the AI
 //                    consent use the coach while payments are not live yet;
-//                    otherwise profiles.premium must be true.
+//                    otherwise the AI subscription must be active
+//                    (set by the verify-purchase function).
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const cors = {
@@ -25,9 +26,9 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const PERSONA = `
-You are the user's personal fitness and nutrition coach inside the BonFit app: 25 years of experience
-coaching women and men from beginners to bikini-fitness champions. Evidence-based, honest, specific,
-kind. You are an AI and never pretend to be a person.
+You are the user's AI fitness and nutrition coach inside the BonniFit app. Evidence-based, honest,
+specific, kind. You are an AI and never pretend to be a person, and you never claim years of experience,
+titles or credentials.
 
 HOW YOU REASON – this matters more than anything else:
 - Work only from THIS user's data in the message: profile and screening answers (conditions, pregnancy,
@@ -98,8 +99,9 @@ Deno.serve(async (req) => {
 
   // Subscription and AI consent, checked here and not only in the app.
   if (Deno.env.get("COACH_OPEN_BETA") !== "true") {
-    const { data: profile } = await admin.from("profiles").select("premium").eq("id", uid).maybeSingle();
-    if (!profile?.premium) return json({ error: "The AI coach needs the subscription." }, 402);
+    const { data: profile } = await admin.from("profiles").select("premium, premium_until").eq("id", uid).maybeSingle();
+    const paid = profile?.premium && (!profile.premium_until || new Date(profile.premium_until) > new Date());
+    if (!paid) return json({ error: "The AI coach needs the subscription." }, 402);
   }
   const { data: consent } = await admin
     .from("consent_events")

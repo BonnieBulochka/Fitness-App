@@ -84,7 +84,7 @@ const termsText = '''
 
 ## 7. Subscriptions and payments
 
-7.1 **Premium plans.** Premium is offered as an auto-renewing subscription, currently monthly or annual. The price, billing period and any taxes are shown in the app before you confirm the purchase.
+7.1 **Premium plans.** Premium is offered as an auto-renewing subscription, currently monthly (BonniFit AI). The price, billing period and any taxes are shown in the app before you confirm the purchase.
 
 7.2 **Purchases through the App Store and Google Play.** Subscriptions bought in the app are sold and billed by Apple or Google under their own terms (the Apple Media Services Terms and Conditions or the Google Play Terms of Service). Payment is charged to your Apple ID or Google account when you confirm the purchase.
 

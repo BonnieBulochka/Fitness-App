@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +7,9 @@ import '../../backend/backend.dart';
 import '../../data/providers.dart';
 import '../../models/coach.dart';
 import '../../services/coach_controller.dart';
+import '../../services/subscription.dart';
+import '../onboarding/consent.dart' show LegalDocumentScreen;
+import '../onboarding/legal_texts.dart';
 import '../../theme.dart';
 import '../../widgets/requires_registration.dart';
 import '../onboarding/questionnaire_screen.dart';
@@ -97,37 +101,59 @@ class _Paywall extends ConsumerWidget {
         Text('Your personal AI coach', textAlign: TextAlign.center, style: t.textTheme.headlineSmall),
         const SizedBox(height: 8),
         const Text(
-          'Coached the way champions are: 25 years of bikini-fitness coaching experience, every week.',
+          'An AI coach that reviews your progress every week and adjusts your plan based on your own data.',
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
         for (final f in const [
-          'A reply to every weekly check-in: photos, measurements, food, training, cardio and watch data',
-          'Macro and training adjustments you can apply in one tap',
-          'Chat with your coach any time – motivation, habits and stress included',
+          'Starting plan from your goals and coach questionnaire: daily calories and macros, steps, water, '
+              'cardio, a training split with focus exercises and matching programmes from the Library',
+          'Weekly progress check: weight trend, body measurements, and your front, side and back photos '
+              'compared with your last check-in',
+          'Analysis of your logged food, workouts, cardio and steps (Apple Health / Health Connect), and '
+              'the energy, sleep, stress and other ratings you give in your weekly check-in',
+          'Explains what is driving your results, using your own data, and answers the notes you add to '
+              'each check-in',
+          'Adjusts your calorie and macro targets when your progress calls for it – apply them in one tap, '
+              'always within safe limits',
+          'A plan for next week: concrete changes to food, steps, cardio, sets, reps or weights',
+          'Chat with your AI coach about your training, food or progress, answered from your data',
         ])
           ListTile(
             leading: Icon(Icons.check_circle, color: t.colorScheme.secondary),
             title: Text(f),
           ),
         const SizedBox(height: 16),
-        FilledButton(
-          // PoC: toggles premium locally. Production: RevenueCat purchase + entitlement check.
-          onPressed: () async {
-            if (!await showAiCoachIntro(context)) return;
-            ref.read(accountProvider.notifier).setPremium(true);
-            if (!context.mounted) return;
-            // Coach intake: focus areas, training, recovery, nutrition, check-in day.
-            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true)));
-          },
-          child: const Text('Subscribe – €9.99 / month (demo)'),
-        ),
-        TextButton(onPressed: () {}, child: const Text('Restore purchases')),
+        const _SubscribeButtons(),
+        const SizedBox(height: 8),
         Text(
-          'Subscription renews monthly until cancelled in your App Store / Google Play account. '
+          'BonniFit AI, auto-renewing monthly subscription. Payment is charged to your Apple ID or Google '
+          'account. It renews every month at the same price unless you cancel at least 24 hours before the '
+          'end of the period, in your App Store / Google Play account settings. '
           'AI feedback is not medical advice.',
           textAlign: TextAlign.center,
           style: t.textTheme.bodySmall,
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const LegalDocumentScreen(title: 'Terms and Conditions', text: termsText),
+                ),
+              ),
+              child: const Text('Terms of Use'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const LegalDocumentScreen(title: 'Privacy Policy', text: privacyText),
+                ),
+              ),
+              child: const Text('Privacy Policy'),
+            ),
+          ],
         ),
       ],
     );
@@ -428,6 +454,62 @@ class _Bubble extends StatelessWidget {
         ),
         child: Text(message.text, style: TextStyle(color: mine ? cs.onPrimary : null)),
       ),
+    );
+  }
+}
+
+/// Subscribe and restore, with the store's price. After a successful
+/// purchase the coach intake opens.
+class _SubscribeButtons extends ConsumerStatefulWidget {
+  const _SubscribeButtons();
+
+  @override
+  ConsumerState<_SubscribeButtons> createState() => _SubscribeButtonsState();
+}
+
+class _SubscribeButtonsState extends ConsumerState<_SubscribeButtons> {
+  bool _askedForIntake = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = ref.watch(subscriptionProvider);
+    ref.listen(subscriptionProvider, (_, next) {
+      final text = next.error ?? next.message;
+      if (text != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    });
+    ref.listen(accountProvider.select((a) => a.premium), (was, now) async {
+      if (now && !_askedForIntake) {
+        _askedForIntake = true;
+        // Coach intake: focus areas, training, recovery, nutrition, check-in day.
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true)));
+      }
+    });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton(
+          key: const Key('subscribeAi'),
+          onPressed: sub.busy
+              ? null
+              : () async {
+                  if (!await showAiCoachIntro(context)) return;
+                  await ref.read(subscriptionProvider.notifier).buy();
+                },
+          child: sub.busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : Text('Subscribe – ${sub.displayPrice} / month'),
+        ),
+        TextButton(
+          key: const Key('restoreAi'),
+          onPressed: sub.busy ? null : () => ref.read(subscriptionProvider.notifier).restore(),
+          child: const Text('Restore purchases'),
+        ),
+        if (kDebugMode)
+          TextButton(
+            onPressed: () => ref.read(accountProvider.notifier).setPremium(true),
+            child: const Text('Unlock on this phone (debug builds only)'),
+          ),
+      ],
     );
   }
 }

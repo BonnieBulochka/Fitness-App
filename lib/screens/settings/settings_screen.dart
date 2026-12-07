@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -15,6 +17,7 @@ import '../../models/food.dart';
 import '../../services/health_sync.dart';
 import '../../services/nutrition_safety.dart';
 import '../../services/profile_photo.dart';
+import '../../services/subscription.dart';
 import '../onboarding/consent.dart';
 import '../onboarding/legal_texts.dart';
 import '../onboarding/questionnaire_screen.dart';
@@ -128,13 +131,20 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.workspace_premium_outlined),
             title: const Text('AI coach subscription'),
-            subtitle: Text(account.premium ? 'Active (demo)' : 'Not subscribed'),
-            trailing: account.premium
-                ? TextButton(
-                    onPressed: () => ref.read(accountProvider.notifier).setPremium(false),
-                    child: const Text('Cancel (demo)'),
-                  )
-                : null,
+            subtitle: Text(account.premium ? 'Active' : 'Not subscribed – $aiSubscriptionFallbackPrice / month'),
+            // Apple and Google handle cancelling and changes.
+            trailing: TextButton(
+              onPressed: () => launchUrl(
+                Uri.parse(
+                  Platform.isIOS
+                      ? 'https://apps.apple.com/account/subscriptions'
+                      : 'https://play.google.com/store/account/subscriptions?sku=$aiSubscriptionId'
+                            '&package=com.fitnessapp.fitness_app',
+                ),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: const Text('Manage'),
+            ),
           ),
           const Divider(),
           Padding(

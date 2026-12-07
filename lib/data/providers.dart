@@ -91,8 +91,9 @@ class AccountNotifier extends Notifier<Account> {
     ref.read(localStoreProvider).writeObject(_key, a.toJson());
   }
 
-  /// PoC: local-only "registration". Production: Supabase Auth (email, Apple,
-  /// Google), and every consent change is appended to a `consent_events` table.
+  /// Makes this phone's account a registered one and logs the consents given.
+  /// With the cloud on, sign-up goes through Supabase Auth first (email code)
+  /// and the consent log is sent to the `consent_events` table by the sync.
   void register({
     required String email,
     required String name,
@@ -200,7 +201,8 @@ class AccountNotifier extends Notifier<Account> {
     updateConsent(c.copyWith(healthData: false, healthConnection: false), source: source);
   }
 
-  /// PoC stand-in for RevenueCat purchase / restore.
+  /// Set from the `verify-purchase` server answer (see services/subscription.dart),
+  /// and by the debug-only unlock button.
   void setPremium(bool value) =>
       _set(Account(email: state.email, displayName: state.displayName, consent: state.consent, premium: value));
 
