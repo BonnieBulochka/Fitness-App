@@ -637,6 +637,12 @@ class ProfileNotifier extends Notifier<UserProfile?> {
 
 final profileProvider = NotifierProvider<ProfileNotifier, UserProfile?>(ProfileNotifier.new);
 
+/// Body weight for calorie estimates: latest check-in, else questionnaire, else 70 kg.
+final bodyWeightProvider = Provider<double>((ref) {
+  final withWeight = ref.watch(checkInsProvider).where((c) => c.weightKg != null);
+  return withWeight.isNotEmpty ? withWeight.last.weightKg! : (ref.watch(profileProvider)?.weightKg ?? 70);
+});
+
 // ---------------------------------------------------------------- coach
 
 class CoachMessagesNotifier extends PersistedList<CoachMessage> {

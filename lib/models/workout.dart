@@ -244,6 +244,24 @@ class CardioSession {
     return met * bodyWeightKg * minutes / 60;
   }
 
+  /// With the calories estimated from type, time and [bodyWeightKg] when the
+  /// source gave none (e.g. a watch workout without calorie data).
+  CardioSession withKcalEstimate(double bodyWeightKg) {
+    if (kcal > 0 || minutes <= 0) return this;
+    return CardioSession(
+      id: id,
+      date: date,
+      type: type,
+      minutes: minutes,
+      kcal: estimateKcal(type, minutes, bodyWeightKg, incline: inclinePercent).roundToDouble(),
+      distanceKm: distanceKm,
+      speedKmh: speedKmh,
+      inclinePercent: inclinePercent,
+      avgHeartRate: avgHeartRate,
+      notes: notes.isEmpty ? 'Calories estimated' : '$notes · calories estimated',
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'date': date.toIso8601String(),

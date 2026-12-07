@@ -21,12 +21,6 @@ IconData cardioIcon(CardioType t) => switch (t) {
   CardioType.other => Icons.favorite,
 };
 
-/// Body weight for kcal estimates: latest check-in, else questionnaire, else 70.
-double bodyWeight(WidgetRef ref) {
-  final withWeight = ref.read(checkInsProvider).where((c) => c.weightKg != null);
-  return withWeight.isNotEmpty ? withWeight.last.weightKg! : (ref.read(profileProvider)?.weightKg ?? 70);
-}
-
 enum CardioRange { today, week }
 
 /// Today or the last 7 days, remembered while the app runs.
@@ -194,7 +188,7 @@ class _CardioFormScreenState extends ConsumerState<CardioFormScreen> {
   void _estimate() {
     if (_kcalEdited) return;
     final min = int.tryParse(_minutes.text) ?? 0;
-    final kcal = CardioSession.estimateKcal(_type, min, bodyWeight(ref), incline: _d(_incline));
+    final kcal = CardioSession.estimateKcal(_type, min, ref.read(bodyWeightProvider), incline: _d(_incline));
     _kcal.text = '${kcal.round()}';
   }
 

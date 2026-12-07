@@ -4,7 +4,9 @@ import 'package:fitness_app/backend/backend.dart';
 import 'package:fitness_app/backend/sync_controller.dart';
 import 'package:fitness_app/data/local_store.dart';
 import 'package:fitness_app/data/providers.dart';
+import 'package:fitness_app/screens/settings/settings_screen.dart';
 import 'package:fitness_app/services/subscription.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart' show PurchaseStatus;
@@ -117,5 +119,41 @@ void main() {
     c.read(accountProvider.notifier).setPremium(true);
     await c.read(subscriptionProvider.notifier).refresh(); // not set up → error
     expect(c.read(accountProvider).premium, isTrue);
+  });
+
+  test('the server says where the subscription was bought, from either store', () async {
+    final (c, backend, _) = await setup();
+    backend.functions['verify-purchase'] = (_) => {
+      'premium': true,
+      'expiresAt': '2027-01-06T00:00:00Z',
+      'store': 'google',
+    };
+    await c.read(subscriptionProvider.notifier).refresh();
+    expect(c.read(accountProvider).premium, isTrue);
+    expect(c.read(subscriptionProvider).store, 'google');
+    backend.functions['verify-purchase'] = (_) => {'premium': false, 'expiresAt': null, 'store': null};
+    await c.read(subscriptionProvider.notifier).refresh();
+    expect(c.read(subscriptionProvider).store, isNull);
+  });
+
+  testWidgets('a subscription bought on the other kind of phone says where to manage it', (tester) async {
+    final (c, backend, _) = await tester.runAsync(() => setup()) ?? (throw StateError('setup'));
+    backend.functions['verify-purchase'] = (_) => {
+      'premium': true,
+      'expiresAt': '2027-01-06T00:00:00Z',
+      'store': 'apple',
+    };
+    await tester.runAsync(() => c.read(subscriptionProvider.notifier).refresh());
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: Scaffold(body: SubscriptionTile())),
+      ),
+    );
+    // Tests run as a non-iOS platform: an App Store purchase is "elsewhere".
+    expect(find.text('Active · bought in the App Store'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('manageSubscription')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bought in the App Store'), findsOneWidget);
   });
 }

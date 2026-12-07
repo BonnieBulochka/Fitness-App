@@ -8,7 +8,8 @@
 //   Android: the purchase token; checked with the Google Play Developer API.
 // POST { refresh: true }  → re-checks the stored subscriptions (renewals,
 //   expiry) and returns the current status.
-// Answer: { premium: boolean, expiresAt: string | null }
+// Answer: { premium: boolean, expiresAt: string | null,
+//          store: "apple" | "google" | null }  (where the latest subscription was bought)
 //
 // Deploy: `supabase functions deploy verify-purchase`, or Dashboard → Edge
 // Functions → Deploy a new function → Via editor, name "verify-purchase".
@@ -47,6 +48,16 @@ class Rejected extends Error {}
 // ------------------------------------------------------------------- Apple
 // deno-lint-ignore no-explicit-any
 async function verifyAppleTransaction(jws: string): Promise<any> {
+  try {
+    return await verifyAppleTransactionUnchecked(jws);
+  } catch (e) {
+    // Malformed input (bad base64, JSON or certificate) is a rejection too.
+    throw e instanceof Rejected ? e : new Rejected("Not a valid App Store signature.");
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+async function verifyAppleTransactionUnchecked(jws: string): Promise<any> {
   const parts = jws.split(".");
   if (parts.length !== 3) throw new Rejected("Not a signed App Store transaction.");
   const [h, p, s] = parts;
@@ -221,6 +232,7 @@ async function settle(admin: any, uid: string, recheckGoogle: boolean) {
     .eq("user_id", uid);
   const now = new Date();
   let best: Date | null = null;
+  let bestStore: string | null = null;
   for (const s of subs ?? []) {
     let exp: Date | null = s.expires_at ? new Date(s.expires_at) : null;
     if (recheckGoogle && s.store === "google" && (!exp || exp <= now)) {
@@ -235,12 +247,15 @@ async function settle(admin: any, uid: string, recheckGoogle: boolean) {
         // keep what we had
       }
     }
-    if (exp && (!best || exp > best)) best = exp;
+    if (exp && (!best || exp > best)) {
+      best = exp;
+      bestStore = s.store;
+    }
   }
   const premium = !!best && best > now;
   await admin
     .from("profiles")
     .update({ premium, premium_until: best?.toISOString() ?? null })
     .eq("id", uid);
-  return { premium, expiresAt: best?.toISOString() ?? null };
+  return { premium, expiresAt: best?.toISOString() ?? null, store: bestStore };
 }

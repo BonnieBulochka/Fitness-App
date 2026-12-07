@@ -154,6 +154,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    // Signed in to an account (on this phone or after changing phones): ask
+    // the server for its subscription, which may have been bought elsewhere.
+    ref.listen(accountProvider.select((a) => a.email), (was, now) {
+      if (now != null && now != was) ref.read(subscriptionProvider.notifier).refresh();
+    });
     // Registering (or giving the data consent) starts or stops the reminder.
     ref.listen(accountProvider.select((a) => (a.isRegistered, a.hasDataConsent)), (_, _) => syncSignUpReminder(ref));
     // A new AI coach assessment: a pop-up that takes the user to it.

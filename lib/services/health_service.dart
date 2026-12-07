@@ -20,6 +20,13 @@ class HealthService {
   final _health = Health();
   static const _types = [HealthDataType.ACTIVE_ENERGY_BURNED, HealthDataType.STEPS, HealthDataType.WORKOUT];
 
+  /// Health Connect keeps a workout's distance and calories as separate
+  /// records, readable only with their own permissions. Apple Health puts
+  /// them on the workout itself.
+  static const _androidWorkoutTotals = [HealthDataType.DISTANCE_DELTA, HealthDataType.TOTAL_CALORIES_BURNED];
+
+  static List<HealthDataType> get _requested => Platform.isAndroid ? [..._types, ..._androidWorkoutTotals] : _types;
+
   Future<bool> connect() async {
     await _health.configure();
     if (Platform.isAndroid) {
@@ -30,7 +37,7 @@ class HealthService {
       }
       if (status != HealthConnectSdkStatus.sdkAvailable) return false;
     }
-    return _health.requestAuthorization(_types);
+    return _health.requestAuthorization(_requested);
   }
 
   /// Gives the permission back where the platform allows it (Health

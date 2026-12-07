@@ -307,8 +307,10 @@ Four free programmes: Glute focus, Back focus, Posture focus, Full body starter.
 - Connects to **Apple Health** (iOS) or **Health Connect** (Android). Data written there by Apple Watch, Wear OS, Garmin, Fitbit, Samsung and others can be read.
 - Data read:
   - **steps**;
-  - **workouts** (imported as cardio sessions);
+  - **workouts** (imported as cardio sessions, with distance and calories);
   - **active energy burned**.
+- On Android, a workout's distance and calories are separate Health Connect records, so the app also asks for distance and total calories burned. Apple Health puts them on the workout itself.
+- If a workout comes without calories, the app estimates them from type, duration and body weight (the same MET formula as manual cardio) and notes "calories estimated" on the entry.
 - After the user allows access, import is automatic: when the app opens, when it returns to the front, and every 15 minutes while it is open.
 - Each import covers steps for yesterday and today plus watch workouts from the last 7 days.
 - A workout that was already imported, or that the user deleted, is never imported again.
@@ -421,8 +423,16 @@ The OpenAI key exists only as a Supabase secret (`OPENAI_API_KEY`) and never shi
    - Android sends the purchase token.
 3. Only if the server accepts it does the app turn premium on and **finish** the transaction. A rejected or unconfirmed purchase stays unfinished, so the store delivers it again and nothing paid is lost.
 4. **Restore purchases** asks the store to replay purchases. If nothing comes back within 4 seconds, the app shows "No active subscription found".
-5. **At every start**, `refresh()` asks the server for the current status, covering renewals and expiry, and updates the phone. Network errors keep the current state.
-6. **Settings → AI coach subscription** shows "Active" or "Not subscribed – $7.99 / month". **Manage** opens the store's subscription page, where the user cancels.
+5. **At every start and right after signing in**, `refresh()` asks the server for the current status, covering renewals and expiry, and updates the phone. Network errors keep the current state.
+6. **Settings → AI coach subscription** shows "Active" or "Not subscribed – $7.99 / month". **Manage** opens the subscription page of the store it was bought in. For a purchase from the other platform the status says so ("Active · bought on Google Play" / "in the App Store"). Google Play's page opens on any phone. On Android, an App Store purchase shows how to manage it on an iPhone or iPad.
+
+### 12.2a Changing phones and platforms
+
+- The subscription belongs to the BonniFit account (Supabase user), not to the phone or the store.
+- Signing in with the same email on any phone, iOS or Android, unlocks the coach: the server combines the account's Apple and Google subscriptions and uses the latest expiry.
+- Google renewals are checked with Google on every refresh.
+- Apple renewals, expiries, refunds and revocations reach the server through **App Store Server Notifications v2** (`apple-notifications` function), so they count even when the user no longer opens the app on an iPhone.
+- A store subscription belongs to one BonniFit account at a time; restoring it on another account moves it there.
 
 ### 12.3 Server verification (`supabase/functions/verify-purchase/index.ts`)
 
@@ -449,7 +459,16 @@ The OpenAI key exists only as a Supabase secret (`OPENAI_API_KEY`) and never shi
 - One store subscription belongs to one account at a time. Restoring it on another account moves it there.
 - An older transaction never shortens a newer stored expiry.
 - `settle()` computes the latest expiry over the user's subscriptions, rechecking expired Google ones, and writes `profiles.premium` and `profiles.premium_until`.
-- Answer: `{premium, expiresAt}`. A rejected purchase returns HTTP 422.
+- Answer: `{premium, expiresAt, store}`, where `store` is where the latest subscription was bought. A rejected purchase returns HTTP 422.
+
+**Apple notifications** (`supabase/functions/apple-notifications/index.ts`):
+
+- Apple POSTs `{signedPayload}` on renewals, expiry, billing problems, refunds and revocations. The function has JWT verification turned off, because Apple sends no Supabase token.
+- The payload and the transaction inside it are verified the same way as purchases (Apple Root CA G3 chain, App Store OIDs, ES256, bundle and product ID). Anything not signed by Apple is refused with 400 and changes nothing.
+- The matching `store_subscriptions` row gets the new expiry. A refund or revocation removes it. An older notification never shortens a newer expiry.
+- The account's `premium` and `premium_until` are then recalculated from all its subscriptions.
+- A subscription not linked to an account yet is ignored; the app links it through `verify-purchase`.
+- Set-up: App Store Connect → App Information → App Store Server Notifications, Version 2, Production and Sandbox URL `https://<project>.supabase.co/functions/v1/apple-notifications`.
 
 The app can never set `premium` itself.
 
@@ -481,6 +500,7 @@ The app can never set `premium` itself.
 |---|---|
 | Store products | `bonnifit_ai_monthly` still has to be created in App Store Connect and Play Console (US$7.99, auto-renewing). Until then the store answers "not available" and the paywall shows the fallback price. |
 | Google verification | The `GOOGLE_SERVICE_ACCOUNT_JSON` secret is not set. Android purchases can't be verified until it is. |
+| Apple notifications URL | Must be entered in App Store Connect once the app record exists. |
 | End-to-end purchase test | Not done yet. It needs sandbox / licence testers and a signed-in account. |
 | AI meal scan ("Scan my plate") | **Mock.** `MockMealRecognizer` returns a fixed plate. Not connected to an AI model, and not covered by the subscription. |
 | Apple / Google sign-in | **Mock** (`MockSocialAuth`). It needs Sign in with Apple capability, Google OAuth client IDs, and Supabase provider set-up. |
@@ -489,7 +509,6 @@ The app can never set `premium` itself.
 | Training programmes / meal plans | The app gives targets, a split, focus exercises and free programmes. It does **not** generate personalised day-by-day programmes or meal plans. |
 | Profile photo | Phone only, not synced. |
 | Check-in reminder | Local notification. After a daylight-saving change it can be an hour off until the app is opened again. |
-| Android Health permissions | The manifest also declares weight, distance and total calories, which the app doesn't read. Remove them before Play review, or start using them. |
 | Sign-in link on Android | iOS opens the app from the email link through its URL scheme. Android has no matching intent filter yet, so on Android the link mode won't return to the app. Add the filter, or use `EMAIL_SIGN_IN=code`. |
 | Demo data | "Load demo account" and "Try demo account" appear only in debug builds. |
 
@@ -507,13 +526,14 @@ All tables have row-level security (RLS). Migrations are in `supabase/migrations
 | `20261205000000_community_recipes.sql` | `community_recipes` (everyone reads; owners write); `recipe_reports` plus a trigger that hides a recipe after 3 reports; public storage bucket `recipe-photos` with per-user folder policies |
 | `20261206000000_store_subscriptions.sql` | `profiles.premium_until`; `store_subscriptions` (RLS on, no policies, no API grants: only the service role inside `verify-purchase` reads or writes it) |
 
-Edge Functions (Deno), all requiring the user's JWT:
+Edge Functions (Deno); all require the user's JWT except `apple-notifications`:
 
 | Function | Purpose | Secrets |
 |---|---|---|
 | `coach` | AI assessment and chat | `OPENAI_API_KEY` (required), `OPENAI_MODEL`, `COACH_OPEN_BETA` |
 | `verify-purchase` | Verify a store purchase; refresh status | `GOOGLE_SERVICE_ACCOUNT_JSON` (Android) |
 | `delete-account` | Erase the account | none extra |
+| `apple-notifications` | App Store Server Notifications v2 (called by Apple, no user JWT) | none extra |
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided to functions automatically by Supabase. The service-role key never leaves the server.
 
@@ -543,7 +563,7 @@ All are local notifications. A failure, such as a denied permission, never inter
 
 **Android** (`android/app/src/main/AndroidManifest.xml`):
 
-- Permissions: `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`, Health Connect read permissions, and `BILLING` (added by the plugin).
+- Permissions: `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`, Health Connect read permissions for steps, exercise, active calories, distance and total calories burned (the last two for imported workouts), and `BILLING` (added by the plugin).
 - Intent filters for the launcher, Health Connect's permission rationale (`VIEW_PERMISSION_USAGE`) and rescheduling notifications after a reboot.
 - No intent filter for the sign-in email link yet (see section 14).
 

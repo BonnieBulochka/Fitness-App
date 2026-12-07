@@ -95,9 +95,10 @@ class HealthSyncNotifier extends Notifier<HealthLink> {
       final found = await HealthService.instance.cardioSince(now.subtract(const Duration(days: 7)));
       final cardio = ref.read(cardioProvider.notifier);
       final known = {...ref.read(cardioProvider).map((c) => c.id), ...state.seen};
+      final weight = ref.read(bodyWeightProvider);
       for (final c in found) {
         if (known.contains(c.id)) continue;
-        cardio.upsert(c);
+        cardio.upsert(c.withKcalEstimate(weight));
         added++;
       }
       _save(HealthLink(connected: true, lastRun: now, seen: {...state.seen, ...found.map((c) => c.id)}));

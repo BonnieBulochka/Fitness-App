@@ -128,24 +128,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.workspace_premium_outlined),
-            title: const Text('AI coach subscription'),
-            subtitle: Text(account.premium ? 'Active' : 'Not subscribed – $aiSubscriptionFallbackPrice / month'),
-            // Apple and Google handle cancelling and changes.
-            trailing: TextButton(
-              onPressed: () => launchUrl(
-                Uri.parse(
-                  Platform.isIOS
-                      ? 'https://apps.apple.com/account/subscriptions'
-                      : 'https://play.google.com/store/account/subscriptions?sku=$aiSubscriptionId'
-                            '&package=com.fitnessapp.fitness_app',
-                ),
-                mode: LaunchMode.externalApplication,
-              ),
-              child: const Text('Manage'),
-            ),
-          ),
+          const SubscriptionTile(),
           const Divider(),
           Padding(
             key: const Key('privacySection'),
@@ -747,6 +730,59 @@ class _Avatar extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The AI subscription's status and where to manage it. Apple and Google
+/// handle cancelling and changes, each only for its own purchases, so a
+/// subscription bought on another kind of phone is managed there.
+class SubscriptionTile extends ConsumerWidget {
+  const SubscriptionTile({super.key});
+
+  static const _playUrl =
+      'https://play.google.com/store/account/subscriptions?sku=$aiSubscriptionId&package=com.fitnessapp.fitness_app';
+  static const _appStoreUrl = 'https://apps.apple.com/account/subscriptions';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final premium = ref.watch(accountProvider.select((a) => a.premium));
+    final here = Platform.isIOS ? 'apple' : 'google';
+    final store = ref.watch(subscriptionProvider.select((s) => s.store)) ?? here;
+    final elsewhere = premium && store != here;
+    return ListTile(
+      key: const Key('subscriptionTile'),
+      leading: const Icon(Icons.workspace_premium_outlined),
+      title: const Text('AI coach subscription'),
+      subtitle: Text(
+        !premium
+            ? 'Not subscribed – $aiSubscriptionFallbackPrice / month'
+            : elsewhere
+            ? (store == 'apple' ? 'Active · bought in the App Store' : 'Active · bought on Google Play')
+            : 'Active',
+      ),
+      trailing: TextButton(
+        key: const Key('manageSubscription'),
+        onPressed: () {
+          if (store == 'apple' && here != 'apple') {
+            // The App Store's subscription page only works on Apple devices.
+            showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Bought in the App Store'),
+                content: const Text(
+                  'Your subscription was bought with your Apple Account. To change or cancel it, open '
+                  'Settings on an iPhone or iPad, tap your name, then Subscriptions.',
+                ),
+                actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+              ),
+            );
+            return;
+          }
+          launchUrl(Uri.parse(store == 'google' ? _playUrl : _appStoreUrl), mode: LaunchMode.externalApplication);
+        },
+        child: const Text('Manage'),
       ),
     );
   }

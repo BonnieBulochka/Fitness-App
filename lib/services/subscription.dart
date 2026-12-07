@@ -106,11 +106,15 @@ class InAppPurchaseGateway implements StoreGateway {
 final storeGatewayProvider = Provider<StoreGateway>((ref) => InAppPurchaseGateway());
 
 class SubscriptionState {
-  const SubscriptionState({this.price, this.busy = false, this.error, this.message});
+  const SubscriptionState({this.price, this.busy = false, this.error, this.message, this.store});
   final String? price;
   final bool busy;
   final String? error;
   final String? message;
+
+  /// Where the account's active subscription was bought, as the server
+  /// reports it: 'apple', 'google', or null (none, or not known yet).
+  final String? store;
 
   String get displayPrice => price ?? aiSubscriptionFallbackPrice;
 }
@@ -136,12 +140,17 @@ class SubscriptionController extends Notifier<SubscriptionState> {
   Future<void> _loadPrice() async {
     try {
       final p = await ref.read(storeGatewayProvider).price();
-      if (p != null) state = SubscriptionState(price: p, busy: state.busy, error: state.error);
+      if (p != null) state = SubscriptionState(price: p, busy: state.busy, error: state.error, store: state.store);
     } catch (_) {}
   }
 
-  SubscriptionState _with({bool? busy, String? error, String? message}) =>
-      SubscriptionState(price: state.price, busy: busy ?? state.busy, error: error, message: message);
+  SubscriptionState _with({bool? busy, String? error, String? message}) => SubscriptionState(
+    price: state.price,
+    busy: busy ?? state.busy,
+    error: error,
+    message: message,
+    store: state.store,
+  );
 
   Future<void> buy() async {
     state = _with(busy: true);
@@ -168,7 +177,9 @@ class SubscriptionController extends Notifier<SubscriptionState> {
   }
 
   /// Asks the server for the current status (renewal or expiry) and updates
-  /// the phone. Quiet: used at start-up.
+  /// the phone. The server knows every subscription of the account, from
+  /// either store, so a purchase made on another phone counts too. Quiet:
+  /// used at start-up and after signing in.
   Future<void> refresh() async {
     if (!ref.read(accountProvider).isRegistered) return;
     try {
@@ -216,6 +227,14 @@ class SubscriptionController extends Notifier<SubscriptionState> {
   bool _apply(Map<String, dynamic> r) {
     final active = r['premium'] == true;
     ref.read(accountProvider.notifier).setPremium(active);
+    final store = r['store'];
+    state = SubscriptionState(
+      price: state.price,
+      busy: state.busy,
+      error: state.error,
+      message: state.message,
+      store: active && (store == 'apple' || store == 'google') ? store as String : null,
+    );
     return active;
   }
 }
