@@ -127,13 +127,19 @@ StarterPlan generatePlan(UserProfile p) {
         FitnessGoal.maintain => 'Eat around maintenance (${g.kcal.round()} kcal) and focus on performance and shape.',
       },
     'Protein ${g.protein.round()} g a day (${(g.protein / p.weightKg).toStringAsFixed(1)} g/kg) split over ${p.mealsPerDay} meals – it protects and builds muscle.',
-    'Train $d× a week (${p.placeLabel}): $split. Add a rep or a little weight every week (progressive overload).',
+    'Train $d× a week (${p.placeLabel}${p.coachIntakeDone ? ', about ${p.sessionMinutes} min each' : ''}): $split. '
+        'Add a rep or a little weight every week (progressive overload).',
     if (glutes) 'Glutes: 2–3 sessions a week, heavy hip thrusts and RDLs in 6–10 reps, then high-rep pump work.',
     if (t.contains('Tiny waist')) 'Tiny waist: lose fat overall, build back and shoulders for the V-shape illusion, avoid heavy weighted side bends.',
     if (t.contains('Defined back / V-taper'))
       'Back: vertical pulls (pulldowns) for width, rows for thickness, 10–20 sets a week.',
     if (t.contains('Flat, defined abs'))
       'Abs show at lower body fat: nutrition first, plus anti-extension core work (dead bugs, planks) 2–3× a week.',
+    if (p.firstMealTime.isNotEmpty && p.lastMealTime.isNotEmpty)
+      'Eat your ${p.mealsPerDay} meals between ${p.firstMealTime} and ${p.lastMealTime}'
+          '${p.hungriestTime.isEmpty || p.hungriestTime == 'About the same all day' ? '' : ', with the biggest one when you\'re hungriest (${p.hungriestTime.toLowerCase()})'}.',
+    if (p.favouriteFoods.isNotEmpty)
+      'Foods you love (${p.favouriteFoods}) fit into these targets – ask your coach for meal ideas with them.',
     '$steps steps a day – the most underrated tool for ${losing ? 'fat loss' : 'health and recovery'}.',
     'Cardio: $cardio',
     'Sleep ${p.sleepHours < 7 ? 'is short – aim for 7–9 h' : '7–9 h'}; ${p.stress >= 4 ? 'your stress is high, so walks outside and a fixed bedtime matter even more' : 'keep a regular bedtime'}.',

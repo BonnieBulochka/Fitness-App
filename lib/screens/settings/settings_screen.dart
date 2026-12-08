@@ -79,7 +79,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('AI coach questionnaire'),
               subtitle: Text(
                 ref.watch(profileProvider)?.coachIntakeDone ?? false
-                    ? 'Focus areas, training, recovery, nutrition'
+                    ? 'Focus areas, training, workouts, recovery, nutrition, meals'
                     : 'Not filled in yet – your coach needs it',
               ),
               trailing: const Icon(Icons.chevron_right),

@@ -8,16 +8,33 @@ import '../../data/seed_data.dart';
 import '../../services/plan_generator.dart';
 import '../../theme.dart';
 import '../../widgets/technique_button.dart';
+import '../coach/coach_screen.dart' show AiPaywallScreen;
 import '../settings/check_in_day.dart';
+import '../../services/subscription.dart';
 
-enum _Step { goal, body, measurements, activity, safety, basicsResult, targets, recovery, training, nutrition, plan }
+enum _Step {
+  goal,
+  body,
+  measurements,
+  activity,
+  safety,
+  basicsResult,
+  targets,
+  recovery,
+  training,
+  workouts,
+  nutrition,
+  meals,
+  plan,
+}
 
 /// Two questionnaires in one screen:
 /// * basics (at registration): goal, body, measurements, activity – what
 ///   self-tracking needs; ends with calorie, macro, step and water targets;
+///   and offers the AI coach for a personal meal and training plan;
 /// * coach intake (after subscribing to the AI coach): focus areas,
-///   recovery, training, nutrition – then the coach analyses everything and
-///   presents a personal plan.
+///   recovery, training, workout preferences, nutrition, meals – then the
+///   coach analyses everything and presents a personal plan.
 class QuestionnaireScreen extends ConsumerStatefulWidget {
   const QuestionnaireScreen({super.key, this.coach = false});
 
@@ -36,7 +53,9 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           _Step.targets,
           _Step.recovery,
           _Step.training,
+          _Step.workouts,
           _Step.nutrition,
+          _Step.meals,
           _Step.safety,
           _Step.plan,
         ]
@@ -73,6 +92,17 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   final _allergies = TextEditingController();
   final _injuries = TextEditingController();
   final _notes = TextEditingController();
+  final _trainingTypes = <String>{};
+  final _trainingGoals = <String>{};
+  String _workoutTime = '';
+  int _sessionMinutes = 60;
+  final _equipment = <String>{};
+  final _avoidExercises = TextEditingController();
+  String _firstMeal = '';
+  String _lastMeal = '';
+  String _hungriest = '';
+  final _favourites = TextEditingController();
+  String _cooking = '';
 
   // Safety screening: unanswered until the user chooses.
   Pregnancy? _pregnancy;
@@ -113,6 +143,17 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       _allergies.text = p.allergies;
       _injuries.text = p.injuries;
       _notes.text = p.notes;
+      _trainingTypes.addAll(p.trainingTypes);
+      _trainingGoals.addAll(p.trainingGoals);
+      _workoutTime = p.workoutTime;
+      _sessionMinutes = p.sessionMinutes;
+      _equipment.addAll(p.equipment);
+      _avoidExercises.text = p.exercisesToAvoid;
+      _firstMeal = p.firstMealTime;
+      _lastMeal = p.lastMealTime;
+      _hungriest = p.hungriestTime;
+      _favourites.text = p.favouriteFoods;
+      _cooking = p.cookingTime;
       if (p.screened) {
         _pregnancy = p.pregnancy;
         _edHistory = p.eatingDisorderHistory;
@@ -159,6 +200,18 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
       eatingDisorderHistory: _edHistory ?? false,
       conditions: _hasConditions == true ? _conditions.toList() : const [],
       conditionsOther: _conditions.contains(Condition.other) ? _conditionsOther.text.trim() : '',
+      trainingTypes: _trainingTypes.toList(),
+      trainingGoals: _trainingGoals.toList(),
+      workoutTime: _workoutTime,
+      sessionMinutes: _sessionMinutes,
+      // Equipment only matters away from a full gym.
+      equipment: _place == TrainingPlace.gym ? const [] : _equipment.toList(),
+      exercisesToAvoid: _avoidExercises.text.trim(),
+      firstMealTime: _firstMeal,
+      lastMealTime: _lastMeal,
+      hungriestTime: _hungriest,
+      favouriteFoods: _favourites.text.trim(),
+      cookingTime: _cooking,
     );
   }
 
@@ -218,6 +271,23 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   }
 
   void _finish() {
+    _save();
+    Navigator.of(context).pop();
+  }
+
+  /// End of the basics: save them, then the AI coach – the paywall, or the
+  /// coach questions straight away if already subscribed.
+  void _toCoach() {
+    _save();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) =>
+            ref.read(accountProvider).premium ? const QuestionnaireScreen(coach: true) : const AiPaywallScreen(),
+      ),
+    );
+  }
+
+  void _save() {
     final p = _profile!;
     final plan = generatePlan(p);
     ref.read(profileProvider.notifier).set(p);
@@ -258,7 +328,6 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         ),
       );
     }
-    Navigator.of(context).pop();
   }
 
   @override
@@ -269,7 +338,7 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         title: Text(
           _page == _count - 1
               ? (widget.coach ? 'Your plan' : 'Your targets')
-              : '${widget.coach ? 'Your coach' : 'About you'} · ${_page + 1}/${_count - 1}',
+              : '${widget.coach ? 'Coach' : 'About you'} · ${_page + 1}/${_count - 1}',
         ),
         actions: [
           TextButton(
@@ -306,7 +375,9 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
                         _Step.targets => _targetsPage(),
                         _Step.recovery => _recoveryPage(),
                         _Step.training => _trainingPage(),
+                        _Step.workouts => _workoutsPage(),
                         _Step.nutrition => _nutritionPage(),
+                        _Step.meals => _mealsPage(),
                         _Step.plan => _resultPage(t),
                       },
                   ],
@@ -635,16 +706,48 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         'Change these targets any time in Settings.',
       ),
       const SizedBox(height: 12),
-      Card(
-        child: ListTile(
-          leading: Icon(Icons.auto_awesome, color: t.colorScheme.primary),
-          title: const Text('Want a plan built around you?'),
-          subtitle: const Text(
-            'The AI coach asks about your focus areas, training and lifestyle, then reviews every check-in and adjusts your plan.',
-          ),
+      if (!(ref.watch(profileProvider)?.coachIntakeDone ?? false)) _coachOffer(t),
+    ]);
+  }
+
+  /// The AI coach offer at the end of the basics.
+  Widget _coachOffer(ThemeData t) {
+    final premium = ref.watch(accountProvider).premium;
+    return Card(
+      key: const Key('coachOffer'),
+      color: t.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.auto_awesome, color: t.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Want a plan built around you?', style: t.textTheme.titleMedium)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'With the AI coach you answer a few more questions – your workouts, schedule, meal times and favourite '
+              'foods – and get a starting plan made for you. Then the coach reviews every check-in and adjusts it.',
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('toAiCoach'),
+              icon: const Icon(Icons.auto_awesome),
+              label: Text(
+                premium
+                    ? 'Continue with my coach questions'
+                    : 'Get my AI plan – ${ref.watch(subscriptionProvider).displayPrice} / month',
+              ),
+              onPressed: _toCoach,
+            ),
+          ],
         ),
       ),
-    ]);
+    );
   }
 
   Widget _trainingPage() => _section('Training', 'So your programme fits your level and schedule.', [
@@ -673,6 +776,124 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         decoration: const InputDecoration(labelText: 'Where? (e.g. outdoors, studio classes, hotel gyms)'),
       ),
     ],
+  ]);
+
+  Widget _label(String text) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 8),
+    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+  );
+
+  Widget _multi(List<String> options, Set<String> selected, String keyPrefix) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final o in options)
+        FilterChip(
+          key: Key('${keyPrefix}_$o'),
+          label: Text(o),
+          selected: selected.contains(o),
+          onSelected: (on) => setState(() => on ? selected.add(o) : selected.remove(o)),
+        ),
+    ],
+  );
+
+  /// One answer or none; tapping the chosen one again clears it.
+  Widget _single(List<String> options, String selected, ValueChanged<String> onChanged, String keyPrefix) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final o in options)
+        ChoiceChip(
+          key: Key('${keyPrefix}_$o'),
+          label: Text(o),
+          selected: selected == o,
+          onSelected: (on) => setState(() => onChanged(on ? o : '')),
+        ),
+    ],
+  );
+
+  Widget _workoutsPage() {
+    final weekly = _days * _sessionMinutes;
+    final hours = weekly ~/ 60, mins = weekly % 60;
+    return _section('Your workouts', 'So your coach builds sessions you enjoy and can fit into your week.', [
+      _label('What kind of training do you like? (choose any)'),
+      _multi(trainingTypeOptions, _trainingTypes, 'type'),
+      _label('What do you want to achieve with training? (choose any)'),
+      _multi(trainingGoalOptions, _trainingGoals, 'aim'),
+      _label('When do you usually work out?'),
+      _single(workoutTimeOptions, _workoutTime, (v) => _workoutTime = v, 'when'),
+      _label('Time per workout: $_sessionMinutes min'),
+      Slider(
+        key: const Key('sessionMinutes'),
+        value: _sessionMinutes.toDouble(),
+        min: 15,
+        max: 120,
+        divisions: 7,
+        label: '$_sessionMinutes min',
+        onChanged: (v) => setState(() => _sessionMinutes = v.round()),
+      ),
+      Text(
+        'That\'s about ${hours > 0 ? '$hours h ' : ''}${mins > 0 ? '$mins min ' : ''}a week over $_days '
+        '${_days == 1 ? 'day' : 'days'} (change days on the previous page).',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      if (_place != TrainingPlace.gym) ...[
+        _label('What equipment do you have? (choose any)'),
+        _multi(equipmentOptions, _equipment, 'kit'),
+      ],
+      const SizedBox(height: 16),
+      TextField(
+        key: const Key('avoidExercises'),
+        controller: _avoidExercises,
+        decoration: const InputDecoration(
+          labelText: 'Exercises to avoid (optional)',
+          hintText: 'Ones you can\'t do or don\'t like',
+        ),
+      ),
+    ]);
+  }
+
+  Widget _timeTile(String title, String value, ValueChanged<String> onChanged, String key, TimeOfDay initial) {
+    String fmt(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    return ListTile(
+      key: Key(key),
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.schedule),
+      title: Text(title),
+      trailing: Text(
+        value.isEmpty
+            ? 'Set'
+            : TimeOfDay(hour: int.parse(value.split(':')[0]), minute: int.parse(value.split(':')[1])).format(context),
+        style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700),
+      ),
+      onTap: () async {
+        final parts = value.split(':');
+        final now = value.isEmpty ? initial : TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+        final picked = await showTimePicker(context: context, initialTime: now);
+        if (picked != null) setState(() => onChanged(fmt(picked)));
+      },
+    );
+  }
+
+  Widget _mealsPage() => _section('Your meals', 'So your coach\'s food advice fits your day and the food you love.', [
+    Text('You eat $_meals meals a day (change it on the previous page).', style: Theme.of(context).textTheme.bodySmall),
+    _label('When do you usually eat?'),
+    _timeTile('First meal', _firstMeal, (v) => _firstMeal = v, 'firstMeal', const TimeOfDay(hour: 8, minute: 0)),
+    _timeTile('Last meal', _lastMeal, (v) => _lastMeal = v, 'lastMeal', const TimeOfDay(hour: 20, minute: 0)),
+    _label('When are you hungriest?'),
+    _single(hungriestOptions, _hungriest, (v) => _hungriest = v, 'hungry'),
+    _label('How much time do you have to cook?'),
+    _single(cookingTimeOptions, _cooking, (v) => _cooking = v, 'cook'),
+    const SizedBox(height: 16),
+    TextField(
+      key: const Key('favouriteFoods'),
+      controller: _favourites,
+      maxLines: 3,
+      decoration: const InputDecoration(
+        labelText: 'Favourite foods to include',
+        hintText: 'e.g. salmon, Greek yoghurt, rice, berries, dark chocolate',
+      ),
+    ),
   ]);
 
   Widget _targetsPage() =>

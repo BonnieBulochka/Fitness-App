@@ -55,6 +55,50 @@ const targetAreaOptions = [
 
 enum DietStyle { omnivore, pescatarian, vegetarian, vegan, other }
 
+// Coach-intake choices (asked after subscribing). Stored as their labels, so
+// the AI coach reads them as written.
+const trainingTypeOptions = [
+  'Strength / weights',
+  'Cardio machines',
+  'Running or walking',
+  'HIIT / circuits',
+  'Pilates',
+  'Yoga / mobility',
+  'Group classes',
+  'Cycling / spinning',
+  'Swimming',
+  'Team or racket sports',
+];
+
+const trainingGoalOptions = [
+  'Get stronger',
+  'Build muscle',
+  'Lose fat',
+  'Better endurance and fitness',
+  'Mobility and flexibility',
+  'Better posture, less back pain',
+  'Sport performance',
+  'More energy, feel healthier',
+  'Get ready for an event',
+];
+
+const workoutTimeOptions = ['Early morning', 'Morning', 'Midday', 'Afternoon', 'Evening', 'It varies'];
+
+const equipmentOptions = [
+  'Dumbbells',
+  'Resistance bands',
+  'Kettlebell',
+  'Barbell and plates',
+  'Pull-up bar',
+  'Bench',
+  'Cardio machine',
+  'Bodyweight only',
+];
+
+const hungriestOptions = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Late at night', 'About the same all day'];
+
+const cookingTimeOptions = ['Under 15 min', '15–30 min', '30–60 min', 'I enjoy longer cooking', 'I prep meals ahead'];
+
 /// Answers from the onboarding questionnaire. Everything the AI coach needs
 /// to build a programme and set macros.
 /// Screening before a nutrition plan.
@@ -119,6 +163,23 @@ class UserProfile {
   final List<Condition> conditions;
   final String conditionsOther;
 
+  // Coach intake, workouts: what they like doing, what they want from it,
+  // when and how long they train, and what equipment they have.
+  final List<String> trainingTypes;
+  final List<String> trainingGoals;
+  final String workoutTime;
+  final int sessionMinutes;
+  final List<String> equipment;
+  final String exercisesToAvoid;
+
+  // Coach intake, meals: when they eat, when they are hungriest, foods to
+  // build the meal plan around, and how much time they have to cook.
+  final String firstMealTime; // 'HH:mm', '' if not answered
+  final String lastMealTime;
+  final String hungriestTime;
+  final String favouriteFoods;
+  final String cookingTime;
+
   const UserProfile({
     required this.goal,
     required this.sex,
@@ -146,7 +207,21 @@ class UserProfile {
     this.eatingDisorderHistory = false,
     this.conditions = const [],
     this.conditionsOther = '',
+    this.trainingTypes = const [],
+    this.trainingGoals = const [],
+    this.workoutTime = '',
+    this.sessionMinutes = 60,
+    this.equipment = const [],
+    this.exercisesToAvoid = '',
+    this.firstMealTime = '',
+    this.lastMealTime = '',
+    this.hungriestTime = '',
+    this.favouriteFoods = '',
+    this.cookingTime = '',
   });
+
+  /// Minutes a week they can give to training.
+  int get weeklyTrainingMinutes => trainingDaysPerWeek * sessionMinutes;
 
   /// Body mass index.
   double get bmi => weightKg / ((heightCm / 100) * (heightCm / 100));
@@ -216,6 +291,18 @@ class UserProfile {
     'eatingDisorderHistory': eatingDisorderHistory,
     'conditions': conditions.map((c) => c.name).toList(),
     'conditionsOther': conditionsOther,
+    'trainingTypes': trainingTypes,
+    'trainingGoals': trainingGoals,
+    'workoutTime': workoutTime,
+    'sessionMinutes': sessionMinutes,
+    'weeklyTrainingMinutes': weeklyTrainingMinutes,
+    'equipment': equipment,
+    'exercisesToAvoid': exercisesToAvoid,
+    'firstMealTime': firstMealTime,
+    'lastMealTime': lastMealTime,
+    'hungriestTime': hungriestTime,
+    'favouriteFoods': favouriteFoods,
+    'cookingTime': cookingTime,
   };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
@@ -245,5 +332,16 @@ class UserProfile {
     eatingDisorderHistory: j['eatingDisorderHistory'] as bool? ?? false,
     conditions: [for (final c in (j['conditions'] as List? ?? const [])) ?Condition.values.asNameMap()[c]],
     conditionsOther: j['conditionsOther'] as String? ?? '',
+    trainingTypes: (j['trainingTypes'] as List? ?? []).cast<String>(),
+    trainingGoals: (j['trainingGoals'] as List? ?? []).cast<String>(),
+    workoutTime: j['workoutTime'] as String? ?? '',
+    sessionMinutes: j['sessionMinutes'] as int? ?? 60,
+    equipment: (j['equipment'] as List? ?? []).cast<String>(),
+    exercisesToAvoid: j['exercisesToAvoid'] as String? ?? '',
+    firstMealTime: j['firstMealTime'] as String? ?? '',
+    lastMealTime: j['lastMealTime'] as String? ?? '',
+    hungriestTime: j['hungriestTime'] as String? ?? '',
+    favouriteFoods: j['favouriteFoods'] as String? ?? '',
+    cookingTime: j['cookingTime'] as String? ?? '',
   );
 }

@@ -90,8 +90,36 @@ class _LiveCoachComingSoon extends StatelessWidget {
   }
 }
 
+/// The AI coach offer on its own page, opened at the end of the basic
+/// questionnaire. After the purchase the coach questions open, then it
+/// closes.
+class AiPaywallScreen extends StatelessWidget {
+  const AiPaywallScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('AI coach'),
+      actions: [
+        TextButton(
+          key: const Key('paywallNotNow'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Not now'),
+        ),
+      ],
+    ),
+    body: const RequiresRegistration(
+      feature: 'the AI coach',
+      highlight: 'AI coach',
+      child: _Paywall(closeAfterIntake: true),
+    ),
+  );
+}
+
 class _Paywall extends ConsumerWidget {
-  const _Paywall();
+  const _Paywall({this.closeAfterIntake = false});
+
+  final bool closeAfterIntake;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -127,7 +155,7 @@ class _Paywall extends ConsumerWidget {
             title: Text(f),
           ),
         const SizedBox(height: 16),
-        const _SubscribeButtons(),
+        _SubscribeButtons(closeAfterIntake: closeAfterIntake),
         const SizedBox(height: 8),
         Text(
           'BonniFit AI, auto-renewing monthly subscription. Payment is charged to your Apple ID or Google '
@@ -434,7 +462,9 @@ const _screenshotMode = bool.fromEnvironment('SCREENSHOT_MODE');
 /// Subscribe and restore, with the store's price. After a successful
 /// purchase the coach intake opens.
 class _SubscribeButtons extends ConsumerStatefulWidget {
-  const _SubscribeButtons();
+  const _SubscribeButtons({this.closeAfterIntake = false});
+
+  final bool closeAfterIntake;
 
   @override
   ConsumerState<_SubscribeButtons> createState() => _SubscribeButtonsState();
@@ -455,6 +485,7 @@ class _SubscribeButtonsState extends ConsumerState<_SubscribeButtons> {
         _askedForIntake = true;
         // Coach intake: focus areas, training, recovery, nutrition, check-in day.
         await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true)));
+        if (widget.closeAfterIntake && context.mounted) Navigator.of(context).pop();
       }
     });
     return Column(
