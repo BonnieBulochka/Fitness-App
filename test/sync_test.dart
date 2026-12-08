@@ -348,6 +348,53 @@ void main() {
     });
   });
 
+  testWidgets('link wait closes when the phone already had this cloud session', (tester) async {
+    // The phone still had the cloud session (shown as a guest), so tapping
+    // the link signs in the same user again: nothing new for the sync.
+    final b = FakeBackend();
+    final store = await _store();
+    bool? result;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [localStoreProvider.overrideWithValue(store), backendProvider.overrideWithValue(b)],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => result = await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => EmailCodeScreen(
+                    email: 'kate@example.com',
+                    codes: false,
+                    verify: (_) async {},
+                    resend: () async {},
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The app started earlier and synced with the session it had.
+    final c = ProviderScope.containerOf(tester.element(find.text('open')));
+    c.listen(syncProvider, (_, _) {});
+    await tester.pumpAndSettle();
+    expect(c.read(syncProvider).lastSynced, isNotNull);
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(EmailCodeScreen), findsOneWidget);
+
+    b.tapLink('kate@example.com');
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(EmailCodeScreen), findsNothing);
+    expect(result, isTrue);
+  });
+
   testWidgets('sign in on a new phone, see the data, sign out again', (tester) async {
     await tester.binding.setSurfaceSize(const Size(430, 932));
     addTearDown(() => tester.binding.setSurfaceSize(null));

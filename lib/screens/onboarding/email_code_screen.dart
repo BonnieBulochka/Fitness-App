@@ -45,11 +45,29 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen> {
   String? _error;
   int _wait = cooldown;
   Timer? _timer;
+  StreamSubscription<BackendUser?>? _auth;
+
+  /// The link signed in. When the phone already had this account's cloud
+  /// session, that changes nothing for the sync, so the sync status alone
+  /// would never tell this screen to close.
+  bool _linkSignedIn = false;
 
   @override
   void initState() {
     super.initState();
     _startCooldown();
+    // Supabase replays earlier auth events to a new listener: only the
+    // latest one counts, and only for the email the link went to.
+    _auth = ref.read(backendProvider).userChanges.listen((u) {
+      _linkSignedIn = u?.email?.toLowerCase() == widget.email.toLowerCase();
+      _closeWhenSynced();
+    });
+  }
+
+  void _closeWhenSynced() {
+    final s = ref.read(syncProvider);
+    if (!_linkSignedIn || _busy || s.busy || s.user?.email?.toLowerCase() != widget.email.toLowerCase()) return;
+    if (s.lastSynced != null || s.error != null) _close();
   }
 
   void _startCooldown() {
@@ -65,6 +83,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _auth?.cancel();
     _code.dispose();
     super.dispose();
   }
@@ -112,6 +131,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen> {
     ref.listen(syncProvider.select((s) => s.signedIn && (s.lastSynced != null || s.error != null)), (_, ready) {
       if (ready && !_busy) _close();
     });
+    ref.listen(syncProvider.select((s) => s.busy), (_, _) => _closeWhenSynced());
     if (!widget.codes) return _linkBody(t);
     return Scaffold(
       appBar: AppBar(title: const Text('Check your email')),
