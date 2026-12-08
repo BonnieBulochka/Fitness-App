@@ -186,6 +186,10 @@ class Recipe {
   /// A tip or a remark shown under the method.
   final String note;
 
+  /// The account that shared it (community recipes from the server only),
+  /// so the user can block its author.
+  final String? authorId;
+
   const Recipe({
     required this.id,
     required this.title,
@@ -204,6 +208,7 @@ class Recipe {
     this.minutes,
     this.image,
     this.note = '',
+    this.authorId,
   });
 
   Recipe copyWith({String? image, RecipeVisibility? visibility, String? author}) => Recipe(
@@ -224,6 +229,7 @@ class Recipe {
     minutes: minutes,
     image: image ?? this.image,
     note: note,
+    authorId: authorId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -244,6 +250,7 @@ class Recipe {
     'minutes': minutes,
     'image': image,
     'note': note,
+    if (authorId != null) 'authorId': authorId,
   };
 
   factory Recipe.fromJson(Map<String, dynamic> j) => Recipe(
@@ -264,5 +271,6 @@ class Recipe {
     minutes: j['minutes'] as int?,
     image: j['image'] as String?,
     note: j['note'] as String? ?? '',
+    authorId: j['authorId'] as String?,
   );
 }

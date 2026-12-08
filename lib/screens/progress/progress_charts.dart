@@ -78,12 +78,7 @@ class MeasurementsChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pickers = <double? Function(CheckIn)>[
-      (c) => c.waistCm,
-      (c) => c.hipsCm,
-      (c) => c.armCm,
-      (c) => c.thighCm,
-    ];
+    final pickers = <double? Function(CheckIn)>[(c) => c.waistCm, (c) => c.hipsCm, (c) => c.armCm, (c) => c.thighCm];
     final lines = <LineChartBarData>[];
     final legend = <Widget>[];
     for (var i = 0; i < _series.length; i++) {
@@ -108,11 +103,7 @@ class MeasurementsChart extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.only(top: 12, right: 12),
             child: LineChart(
-              LineChartData(
-                titlesData: _titles(checkIns),
-                borderData: FlBorderData(show: false),
-                lineBarsData: lines,
-              ),
+              LineChartData(titlesData: _titles(checkIns), borderData: FlBorderData(show: false), lineBarsData: lines),
             ),
           ),
         ),

@@ -31,7 +31,11 @@ class _RecipesTabState extends ConsumerState<RecipesTab> {
     final community = ref.watch(communityRecipesProvider);
     var list = switch (_filter) {
       _RecipeFilter.featured => recipes.where((r) => r.official).toList(),
-      _RecipeFilter.community => _communityList(recipes, community.value ?? const []),
+      _RecipeFilter.community => _communityList(
+        recipes,
+        community.value ?? const [],
+        ref.watch(blockedAuthorsProvider),
+      ),
       _RecipeFilter.mine => recipes.where((r) => r.mine).toList(),
     };
     final categories = [
@@ -144,8 +148,9 @@ class _RecipesTabState extends ConsumerState<RecipesTab> {
 /// Everything shared with everyone: the user's own shared recipes (shown even
 /// before the server answers), recipes other users shared (newest first), and
 /// the BonniFit cookbook, which ships with the app for every user.
-List<Recipe> _communityList(List<Recipe> local, List<Recipe> remote) {
-  final ids = {for (final r in remote) r.id};
+List<Recipe> _communityList(List<Recipe> local, List<Recipe> all, Map<String, String> blocked) {
+  final remote = all.where((r) => !blocked.containsKey(r.authorId)).toList();
+  final ids = {for (final r in all) r.id};
   final mine = local.where((r) => r.mine && r.visibility == RecipeVisibility.community && !ids.contains(r.id));
   final cookbook = local.where((r) => r.official && r.author == cookbookAuthor && !ids.contains(r.id));
   return [...mine, ...remote, ...cookbook];
@@ -282,6 +287,34 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     }
   }
 
+  Future<void> _block() async {
+    final r = widget.recipe;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Block ${r.author}?'),
+        content: const Text(
+          'You won\'t see any recipes from this author again, and we\'ll let our team know. '
+          'You can unblock them in Settings → Privacy.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            key: const Key('confirmBlock'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+    await ref.read(communityRecipesProvider.notifier).blockAuthor(r);
+    nav.pop();
+    messenger.showSnackBar(SnackBar(content: Text('${r.author} is blocked.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = widget.recipe;
@@ -319,6 +352,13 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                   tooltip: 'Report',
                   icon: const Icon(Icons.flag_outlined),
                   onPressed: _report,
+                ),
+              if (!r.mine && !r.official && r.authorId != null)
+                IconButton.filledTonal(
+                  key: const Key('blockAuthor'),
+                  tooltip: 'Block author',
+                  icon: const Icon(Icons.block),
+                  onPressed: _block,
                 ),
               const SizedBox(width: 8),
             ],

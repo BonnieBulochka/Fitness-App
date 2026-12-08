@@ -41,6 +41,8 @@ class SupabaseBackend implements Backend {
       throw BackendException('The server refused the change (${e.code ?? e.message}).');
     } on FunctionException catch (e) {
       throw BackendException('The server could not finish (${e.status}).');
+    } on StorageException catch (e) {
+      throw BackendException('The server refused the photo (${e.statusCode ?? e.message}).');
     } on BackendException {
       rethrow;
     } catch (_) {
@@ -53,8 +55,13 @@ class SupabaseBackend implements Backend {
     if (m.contains('expired') || (m.contains('invalid') && m.contains('token'))) {
       return 'That code is wrong or has expired. Check the email or send a new code.';
     }
+    // The project's email allowance for the hour is used up.
+    if (e.code == 'over_email_send_rate_limit' || m.contains('email rate limit')) {
+      return 'We can\'t send more sign-in emails right now. Please try again in an hour.';
+    }
+    // The same address asked again within a minute.
     if (e.statusCode == '429' || m.contains('rate limit') || m.contains('security purposes')) {
-      return 'Too many codes asked for. Wait a minute and try again.';
+      return 'A sign-in email was sent a moment ago. Wait a minute before asking for a new one.';
     }
     return e.message;
   }
@@ -159,6 +166,7 @@ class SupabaseBackend implements Backend {
           ...(r['recipe'] as Map).cast<String, dynamic>(),
           'id': r['id'],
           'author': r['author'],
+          'authorId': r['user_id'],
           'image': r['photo_url'],
           'visibility': RecipeVisibility.community.name,
           'official': false,
@@ -172,29 +180,32 @@ class SupabaseBackend implements Backend {
     final uid = _uid;
     String? url = recipe.image != null && recipe.image!.startsWith('http') ? recipe.image : null;
     if (photo != null) {
-      final path = '$uid/${recipe.id}.jpg';
+      // A new file name each time: uploading a new file needs only the
+      // "upload own" storage policy (replacing one would need read access too).
+      final path = '$uid/${recipe.id}_${DateTime.now().millisecondsSinceEpoch}.jpg';
       await _client.storage
           .from('recipe-photos')
-          .uploadBinary(
-            path,
-            Uint8List.fromList(photo),
-            fileOptions: const FileOptions(upsert: true, contentType: 'image/jpeg'),
-          );
-      url = '${_client.storage.from('recipe-photos').getPublicUrl(path)}?v=${DateTime.now().millisecondsSinceEpoch}';
+          .uploadBinary(path, Uint8List.fromList(photo), fileOptions: const FileOptions(contentType: 'image/jpeg'));
+      url = _client.storage.from('recipe-photos').getPublicUrl(path);
     }
     final body = recipe.toJson()
       ..remove('image')
       ..remove('mine')
       ..remove('official')
-      ..remove('author');
-    await _client.from('community_recipes').upsert({
-      'id': recipe.id,
-      'user_id': uid,
+      ..remove('author')
+      ..remove('authorId');
+    final row = {
       'author': recipe.author,
       'recipe': body,
       'photo_url': url,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
+    };
+    // Update if already shared, else insert. Not an upsert: that would also
+    // set id and user_id, which authors may not change.
+    final updated = await _client.from('community_recipes').update(row).eq('id', recipe.id).select('id');
+    if (updated.isEmpty) {
+      await _client.from('community_recipes').insert({...row, 'id': recipe.id, 'user_id': uid}..remove('updated_at'));
+    }
     return url;
   });
 
@@ -207,7 +218,9 @@ class SupabaseBackend implements Backend {
   @override
   Future<void> reportRecipe(String id, String reason) => _guard(() async {
     _uid;
-    await _client.from('recipe_reports').upsert({'recipe_id': id, 'reason': reason}, ignoreDuplicates: true);
+    await _client
+        .from('recipe_reports')
+        .upsert({'recipe_id': id, 'reason': reason}, onConflict: 'recipe_id,reporter', ignoreDuplicates: true);
   });
 
   @override

@@ -52,6 +52,7 @@ class SyncController extends Notifier<SyncStatus> {
     store.onChanged = (key) async {
       if (!SyncEngine.syncable(key)) return;
       await _engine.noteLocalWrite(key);
+      if (!ref.mounted) return;
       // Without the subscription only the consent log goes to the server.
       if (backup || key == 'consent_log' || key == 'account') _schedule();
     };
@@ -63,6 +64,11 @@ class SyncController extends Notifier<SyncStatus> {
         // Signed in some other way than typing the code (the email link).
         _afterSignIn(u);
       }
+    });
+    // The subscription turned on (bought here or elsewhere, or confirmed by
+    // the server after signing in): bring the cloud copy in now.
+    ref.listen(accountProvider.select((a) => a.premium), (was, now) {
+      if (now && was != true) syncNow();
     });
     final life = AppLifecycleListener(onResume: syncNow);
     ref.onDispose(() {
@@ -82,8 +88,16 @@ class SyncController extends Notifier<SyncStatus> {
     _debounce = Timer(debounce, syncNow);
   }
 
+  /// Asked to sync while a sync was running: run once more after it.
+  bool _again = false;
+
   Future<void> syncNow() async {
-    if (!state.signedIn || state.busy) return;
+    if (!state.signedIn) return;
+    if (state.busy) {
+      _again = true;
+      return;
+    }
+    _again = false;
     state = state.copyWith(busy: true);
     try {
       final changed = await _engine.sync(backup: backup);
@@ -91,7 +105,7 @@ class SyncController extends Notifier<SyncStatus> {
       _followCloudEmail();
       state = state.copyWith(busy: false, lastSynced: DateTime.now());
       // Something was written while we synced: go again shortly.
-      if (_engine.hasPending) _schedule();
+      if (_engine.hasPending || _again) _schedule();
     } on BackendException catch (e) {
       state = state.copyWith(busy: false, error: e.message);
     } catch (_) {
@@ -104,7 +118,10 @@ class SyncController extends Notifier<SyncStatus> {
     final email = state.user?.email;
     if (email == null || email.isEmpty) return;
     final account = ref.read(accountProvider);
-    if (account.email != email) ref.read(accountProvider.notifier).adoptSignedIn(email: email);
+    final cloudName = state.user?.displayName;
+    if (account.email != email || (account.displayName == null && cloudName != null)) {
+      ref.read(accountProvider.notifier).adoptSignedIn(email: email, name: cloudName);
+    }
   }
 
   /// Emails a sign-in code (creating the cloud account if needed).
@@ -138,13 +155,14 @@ class SyncController extends Notifier<SyncStatus> {
 
   /// Sends what's pending, then signs out and removes this account's data
   /// from the phone (it stays in the cloud). Without the subscription the
-  /// data exists only here, so it is kept: returns false then.
+  /// data exists only here, so it is kept, as a guest's: returns false then.
   Future<bool> signOut() async {
     _debounce?.cancel();
     if (!backup) {
       await _engine.pushConsent().catchError((_) {});
       await _backend.signOut();
       await _engine.reset();
+      ref.read(accountProvider.notifier).signedOutKeepingData();
       state = SyncStatus(enabled: state.enabled);
       return false;
     }

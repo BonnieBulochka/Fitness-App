@@ -42,6 +42,7 @@ class SyncEngine {
     'profile_photo',
     'signup_nudge',
     'signup_reminder',
+    'pending_shares',
   };
   static final _keyPattern = RegExp(r'^[a-z][a-z0-9_]{0,39}$');
 

@@ -426,7 +426,8 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// Hides debug-only controls in debug builds used for store screenshots:
+/// Hides debug-only controls (here, in Settings and on the welcome screen)
+/// in debug builds used for store screenshots and review recordings:
 /// `flutter build ios --simulator --dart-define=SCREENSHOT_MODE=true`.
 const _screenshotMode = bool.fromEnvironment('SCREENSHOT_MODE');
 

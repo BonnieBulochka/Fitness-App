@@ -32,11 +32,13 @@ class FakeBackend implements Backend {
   }
 
   final shared = <String, Recipe>{};
+  bool offline = false;
   final reports = <String>[];
   @override
   Future<List<Recipe>> fetchCommunityRecipes() async => shared.values.toList();
   @override
   Future<String?> publishRecipe(Recipe recipe, {List<int>? photo}) async {
+    if (offline) throw const BackendException('No connection to the server.');
     final url = photo == null ? recipe.image : 'https://example.com/${recipe.id}.jpg';
     shared[recipe.id] = recipe.copyWith(image: url);
     return url;
@@ -267,6 +269,59 @@ void main() {
     await e.sync();
     await e.sync();
     expect(b.consent.keys, ['c1']);
+  });
+
+  test('sign out without the subscription: back to a guest, data kept on this phone', () async {
+    final store = await _store();
+    final b = FakeBackend();
+    final c = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store), backendProvider.overrideWithValue(b)],
+    );
+    addTearDown(c.dispose);
+    final consent = ConsentRecord(
+      termsVersion: termsVersion,
+      privacyVersion: privacyVersion,
+      acceptedAt: DateTime.utc(2026, 12, 1),
+      healthData: true,
+      photos: true,
+    );
+    c.read(accountProvider.notifier).register(email: 'kate@example.com', name: 'Kate', consent: consent);
+    store.writeObject('goals', {'kcal': 1800});
+    // Settings watches the sync status while the user signs out.
+    c.listen(syncProvider, (_, _) {});
+
+    expect(await c.read(syncProvider.notifier).signOut(), isFalse);
+    expect(b.user, isNull);
+    final a = c.read(accountProvider);
+    expect(a.isRegistered, isFalse);
+    expect(a.displayName, isNull);
+    expect(a.hasMandatoryConsents, isTrue);
+    expect(store.readObject('goals'), {'kcal': 1800});
+  });
+
+  test('the subscription turning on brings the cloud data to this phone at once', () async {
+    final store = await _store();
+    final b = FakeBackend();
+    b.docs['routines'] = RemoteDoc(
+      'routines',
+      jsonEncode([
+        {'id': 'split_leg_1', 'name': 'Leg Day 1', 'exercises': <Object>[]},
+      ]),
+      500,
+    );
+    final c = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store), backendProvider.overrideWithValue(b)],
+    );
+    addTearDown(c.dispose);
+    c.listen(syncProvider, (_, _) {});
+    // Signed in, but not subscribed: the cloud copy stays in the cloud.
+    await pumpEventQueue();
+    expect(store.has('routines'), isFalse);
+
+    // The server confirms the subscription (bought on another phone).
+    c.read(accountProvider.notifier).setPremium(true);
+    await pumpEventQueue();
+    expect(_ids(store, 'routines'), ['split_leg_1']);
   });
 
   test('signed out: nothing is sent', () async {

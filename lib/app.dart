@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'backend/sync_controller.dart';
 import 'data/providers.dart';
+import 'services/community_recipes.dart';
 import 'services/subscription.dart';
 import 'services/coach_controller.dart';
 import 'services/health_sync.dart';
@@ -137,6 +138,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ref.read(subscriptionProvider.notifier).refresh();
       _maybePromptSignUp();
       syncSignUpReminder(ref);
+      // Recipes shared while offline are published now.
+      ref.read(communityRecipesProvider.notifier).publishPending();
     });
   }
 
@@ -157,7 +160,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     // Signed in to an account (on this phone or after changing phones): ask
     // the server for its subscription, which may have been bought elsewhere.
-    ref.listen(accountProvider.select((a) => a.email), (was, now) {
+    ref.listen(syncProvider.select((s) => s.user?.id), (was, now) {
       if (now != null && now != was) ref.read(subscriptionProvider.notifier).refresh();
     });
     // Registering (or giving the data consent) starts or stops the reminder.

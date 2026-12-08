@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 
@@ -181,11 +182,14 @@ class SubscriptionController extends Notifier<SubscriptionState> {
   /// either store, so a purchase made on another phone counts too. Quiet:
   /// used at start-up and after signing in.
   Future<void> refresh() async {
-    if (!ref.read(accountProvider).isRegistered) return;
+    final backend = ref.read(backendProvider);
+    if (backend.currentUser == null) return;
     try {
-      final r = await ref.read(backendProvider).callFunction('verify-purchase', {'refresh': true});
+      final r = await backend.callFunction('verify-purchase', {'refresh': true});
       _apply(r);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Subscription refresh failed: $e');
+    }
   }
 
   Future<void> _onPurchases(List<StorePurchase> list) async {

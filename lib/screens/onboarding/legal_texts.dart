@@ -15,7 +15,7 @@ const termsText = '''
 
 1.2 By creating an account or using the Service, you agree to these Terms. If you do not agree, do not use the Service.
 
-1.3 Our Privacy Notice explains how we handle your personal data, including your progress photos, body measurements and activity data from Apple Health or Health Connect. It forms part of the information you should read before using the Service. You must accept these Terms to use the Service. Your consent to the processing of health data is requested separately in the app, and only if you choose to use features that need it, such as the AI Coach.
+1.3 Our Privacy Notice explains how we handle your personal data, including your progress photos, body measurements and activity data from Apple Health or Health Connect. It forms part of the information you should read before using the Service. You must accept these Terms to use the Service. When you first open the app, we also ask for your explicit consent to the processing of your health data, which the app needs to work. Sending your data to our AI provider for the AI Coach needs a separate consent, which we ask for only if you subscribe to it.
 
 1.4 If you live in the European Union, the United Kingdom or another country with mandatory consumer protection laws, nothing in these Terms limits the rights those laws give you.
 
@@ -112,13 +112,15 @@ const termsText = '''
 
 9.3 **Your responsibilities.** You confirm that you have the right to upload Your Content and that it shows only you. Do not upload images of other people, children, or nude or sexually explicit images. For progress photos, wear fitted sportswear or underwear.
 
-9.4 **AI output.** Plans and recommendations the AI Coach generates for you are provided for your personal use. You may save, print and share them for non-commercial purposes.
+9.4 **Shared recipes.** If you share a recipe with the community, everyone using the app can see it with your display name. You can stop sharing it at any time. There is no tolerance for objectionable content or abusive users: shared recipes must follow section 10. You can report a recipe or block its author from the recipe's page, and blocked authors' recipes are no longer shown to you. We review reports within 24 hours, remove content that breaks these Terms and may suspend or terminate the account that shared it.
+
+9.5 **AI output.** Plans and recommendations the AI Coach generates for you are provided for your personal use. You may save, print and share them for non-commercial purposes.
 
 ## 10. Acceptable use
 
 You must not:
 - use the Service for any unlawful purpose or in breach of these Terms;
-- upload content that is illegal, sexually explicit, depicts a minor, or infringes anyone else's rights;
+- upload or share content that is illegal, sexually explicit, hateful, harassing or offensive, depicts a minor, or infringes anyone else's rights;
 - try to obtain from the AI Coach advice intended to cause harm to yourself or others, or to bypass its safety limits;
 - copy, reverse-engineer, decompile or attempt to extract the source code, models or prompts underlying the Service, except where the law expressly allows this;
 - scrape, data-mine or use automated tools to access the Service;

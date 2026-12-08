@@ -17,6 +17,7 @@ import '../../models/food.dart';
 import '../../services/health_sync.dart';
 import '../../services/nutrition_safety.dart';
 import '../../services/profile_photo.dart';
+import '../../services/community_recipes.dart';
 import '../../services/subscription.dart';
 import '../coach/ai_consent.dart';
 import '../onboarding/consent.dart';
@@ -43,7 +44,7 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             key: const Key('meTile'),
             leading: const _Avatar(),
-            title: Text(account.displayName ?? 'Guest'),
+            title: Text(account.displayName ?? (account.isRegistered ? account.email!.split('@').first : 'Guest')),
             subtitle: Text(account.email ?? 'Create a free account for check-ins, reports and the AI coach'),
             trailing: account.isRegistered
                 ? null
@@ -53,7 +54,7 @@ class SettingsScreen extends ConsumerWidget {
                     child: const Text('Register'),
                   ),
           ),
-          if (kDebugMode && !account.isRegistered)
+          if (kDebugMode && !const bool.fromEnvironment('SCREENSHOT_MODE') && !account.isRegistered)
             ListTile(
               leading: const Icon(Icons.science_outlined),
               title: const Text('Load demo account'),
@@ -166,6 +167,7 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: (v) => ref.read(accountProvider.notifier).updateConsent(consent.copyWith(marketing: v)),
             ),
           ],
+          const _BlockedAuthorsTile(),
           ListTile(
             key: const Key('consentLog'),
             leading: const Icon(Icons.receipt_long_outlined),
@@ -506,17 +508,24 @@ class _CloudTile extends ConsumerWidget {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final bool wiped;
     try {
-      if (!await ref.read(syncProvider.notifier).signOut()) return;
+      wiped = await ref.read(syncProvider.notifier).signOut();
     } on BackendException catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
       return;
     }
-    // The picture file goes too.
-    await ref.read(profilePhotoProvider.notifier).clear();
-    ref.invalidate(onboardedProvider);
+    if (wiped) {
+      // The picture file goes too.
+      await ref.read(profilePhotoProvider.notifier).clear();
+      ref.invalidate(onboardedProvider);
+    }
     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    messenger.showSnackBar(
+      SnackBar(content: Text(wiped ? 'Signed out.' : 'Signed out. Your data stays on this phone.')),
+    );
   }
 }
 
@@ -780,6 +789,53 @@ class SubscriptionTile extends ConsumerWidget {
           launchUrl(Uri.parse(store == 'google' ? _playUrl : _appStoreUrl), mode: LaunchMode.externalApplication);
         },
         child: const Text('Manage'),
+      ),
+    );
+  }
+}
+
+/// Settings → Privacy: authors of shared recipes the user blocked, with a
+/// way to unblock them. Hidden until someone is blocked.
+class _BlockedAuthorsTile extends ConsumerWidget {
+  const _BlockedAuthorsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final blocked = ref.watch(blockedAuthorsProvider);
+    if (blocked.isEmpty) return const SizedBox.shrink();
+    return ListTile(
+      key: const Key('blockedAuthors'),
+      leading: const Icon(Icons.block),
+      title: const Text('Blocked authors'),
+      subtitle: Text('${blocked.length} blocked'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (_) => Consumer(
+          builder: (ctx, ref, _) {
+            final list = ref.watch(blockedAuthorsProvider);
+            return AlertDialog(
+              title: const Text('Blocked authors'),
+              content: list.isEmpty
+                  ? const Text('No one is blocked.')
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final e in list.entries)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(e.value),
+                            trailing: TextButton(
+                              onPressed: () => ref.read(blockedAuthorsProvider.notifier).unblock(e.key),
+                              child: const Text('Unblock'),
+                            ),
+                          ),
+                      ],
+                    ),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+            );
+          },
+        ),
       ),
     );
   }

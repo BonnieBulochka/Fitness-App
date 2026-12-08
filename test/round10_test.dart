@@ -87,6 +87,40 @@ void main() {
       expect(c.read(recipesProvider).firstWhere((r) => r.id == 'r2').visibility, RecipeVisibility.private);
     });
 
+    test('sharing offline queues the recipe and publishes it on the next try', () async {
+      final (c, backend) = await container();
+      await c.read(communityRecipesProvider.future);
+      final n = c.read(communityRecipesProvider.notifier);
+      backend.offline = true;
+      expect(await n.share(_mine('r3')), isFalse);
+      expect(backend.shared, isEmpty);
+      // Shown as shared on this phone, waiting to be published.
+      expect(c.read(recipesProvider).firstWhere((r) => r.id == 'r3').visibility, RecipeVisibility.community);
+      expect(c.read(localStoreProvider).readObject(CommunityRecipesNotifier.pendingKey), {
+        'ids': ['r3'],
+      });
+      await n.publishPending();
+      expect(backend.shared, isEmpty);
+
+      backend.offline = false;
+      await n.publishPending();
+      expect(backend.shared.keys, ['r3']);
+      expect(c.read(localStoreProvider).readObject(CommunityRecipesNotifier.pendingKey), isNull);
+    });
+
+    test('stop sharing a queued recipe just drops it from the queue', () async {
+      final (c, backend) = await container();
+      await c.read(communityRecipesProvider.future);
+      final n = c.read(communityRecipesProvider.notifier);
+      backend.offline = true;
+      await n.share(_mine('r4'));
+      await n.unshare(_mine('r4', visibility: RecipeVisibility.community));
+      backend.offline = false;
+      await n.publishPending();
+      expect(backend.shared, isEmpty);
+      expect(c.read(recipesProvider).firstWhere((r) => r.id == 'r4').visibility, RecipeVisibility.private);
+    });
+
     test('reporting reaches the server', () async {
       final (c, backend) = await container();
       await c.read(communityRecipesProvider.notifier).report(_mine('x'), 'spam');
@@ -110,6 +144,7 @@ void main() {
         fat: 4,
         carbs: 20,
         visibility: RecipeVisibility.community,
+        authorId: 'anna-id',
       );
     await tester.pumpWidget(
       ProviderScope(
@@ -136,5 +171,18 @@ void main() {
     expect(find.text('Ingredients'), findsOneWidget);
     expect(find.byKey(const Key('reportRecipe')), findsOneWidget);
     expect(find.byKey(const Key('editRecipe')), findsNothing);
+
+    // Blocking the author hides all their recipes and reports this one.
+    await tester.tap(find.byKey(const Key('blockAuthor')));
+    await tester.pumpAndSettle();
+    expect(find.text('Block Anna?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirmBlock')));
+    await tester.pumpAndSettle();
+    expect(find.text('Anna is blocked.'), findsOneWidget);
+    expect(find.text('Borscht from Anna'), findsNothing);
+    expect(backend.reports, ['other']);
+    expect(store.readObject(BlockedAuthorsNotifier.key), {
+      'authors': {'anna-id': 'Anna'},
+    });
   });
 }

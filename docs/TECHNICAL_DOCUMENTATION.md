@@ -488,6 +488,7 @@ The app can never set `premium` itself.
   - If sharing fails, the recipe is kept on the phone as private.
   - **Stop sharing** or deleting removes the community copy.
 - **Report**: a signed-in user can report a recipe, optionally with a reason. A database trigger hides a recipe after three reports until it is reviewed.
+- **Block author**: the user can block the author of a shared recipe (`blockedAuthorsProvider`, key `blocked_authors`, synced with the account). Their recipes disappear from Community at once, and the recipe is reported with the reason "Author blocked by a user". Settings → Privacy → Blocked authors lists them, with Unblock.
 - Shared recipes are the one kind of user data that leaves the phone without the subscription, because the user publishes them on purpose.
 
 ---

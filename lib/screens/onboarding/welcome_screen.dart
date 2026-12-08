@@ -60,7 +60,7 @@ class WelcomeScreen extends ConsumerWidget {
                   },
                   child: const Text('I already have an account'),
                 ),
-              if (kDebugMode)
+              if (kDebugMode && !const bool.fromEnvironment('SCREENSHOT_MODE'))
                 TextButton(onPressed: () => loadDemoAccount(ref), child: const Text('Try demo account (debug only)')),
               const SizedBox(height: 8),
               Text(

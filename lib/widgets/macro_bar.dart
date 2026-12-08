@@ -22,10 +22,7 @@ class MacroBar extends StatelessWidget {
             children: [
               Text(label),
               const Spacer(),
-              Text(
-                '${value.round()} / ${goal.round()} $unit',
-                style: TextStyle(color: over ? cs.error : null),
-              ),
+              Text('${value.round()} / ${goal.round()} $unit', style: TextStyle(color: over ? cs.error : null)),
             ],
           ),
           const SizedBox(height: 4),

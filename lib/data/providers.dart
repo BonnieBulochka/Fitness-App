@@ -111,6 +111,10 @@ class AccountNotifier extends Notifier<Account> {
     Account(email: email, displayName: name ?? state.displayName, consent: state.consent, premium: state.premium),
   );
 
+  /// Signed out without the subscription: this phone's data stays here, as
+  /// a guest's (the consents given on this phone stay too).
+  void signedOutKeepingData() => _set(Account(consent: state.consent));
+
   void updateConsent(ConsentRecord consent, {String source = 'settings'}) {
     _logConsent(state.consent, consent, source, state.email);
     _set(Account(email: state.email, displayName: state.displayName, consent: consent, premium: state.premium));

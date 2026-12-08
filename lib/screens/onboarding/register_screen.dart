@@ -7,6 +7,7 @@ import '../../backend/sync_controller.dart';
 import '../../data/providers.dart';
 import '../../services/social_auth.dart';
 import 'questionnaire_screen.dart';
+import 'sign_in_screen.dart';
 
 /// Registration: name and email, plus the optional marketing emails. The
 /// Terms, Privacy Policy and data consents were already given on first
@@ -117,6 +118,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Colors.white,
                   foregroundColor: Colors.black87,
+                  // The theme's disabled text is light in dark mode: keep it
+                  // readable on the white button.
+                  disabledBackgroundColor: Colors.white,
+                  disabledForegroundColor: Colors.black45,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 icon: const Text(
@@ -175,6 +180,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Text('Create account'),
             ),
+            if (ref.watch(syncProvider.select((s) => s.enabled))) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                key: const Key('registerHaveAccount'),
+                onPressed: () async {
+                  final ok = await Navigator.of(context)
+                      .push<bool>(MaterialPageRoute(builder: (_) => const SignInScreen()));
+                  if (ok == true && context.mounted) Navigator.of(context).pop(true);
+                },
+                child: const Text('I already have an account'),
+              ),
+            ],
           ],
         ),
       ),

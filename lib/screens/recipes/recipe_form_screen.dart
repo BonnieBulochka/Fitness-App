@@ -111,26 +111,23 @@ class _RecipeFormScreenState extends ConsumerState<RecipeFormScreen> {
     try {
       final community = ref.read(communityRecipesProvider.notifier);
       if (_visibility == RecipeVisibility.community) {
-        await community.share(recipe);
-        messenger.showSnackBar(const SnackBar(content: Text('Shared with the community')));
+        final published = await community.share(recipe);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              published ? 'Shared with the community' : 'Saved. Your recipe will be published in the community soon.',
+            ),
+          ),
+        );
       } else {
         if (before?.visibility == RecipeVisibility.community) await community.unshare(recipe);
         ref.read(recipesProvider.notifier).upsert(recipe);
       }
       navigator.pop();
     } on BackendException catch (e) {
-      // Keep the recipe on the phone even if sharing failed.
-      ref
-          .read(recipesProvider.notifier)
-          .upsert(recipe.copyWith(visibility: before?.visibility ?? RecipeVisibility.private));
+      // Taking a recipe back from the community failed: it stays shared.
       if (mounted) setState(() => _saving = false);
-      messenger.showSnackBar(SnackBar(content: Text('Saved on your phone, but sharing failed: ${e.message}')));
-    } catch (e) {
-      ref
-          .read(recipesProvider.notifier)
-          .upsert(recipe.copyWith(visibility: before?.visibility ?? RecipeVisibility.private));
-      if (mounted) setState(() => _saving = false);
-      messenger.showSnackBar(SnackBar(content: Text('Saved on your phone, but sharing failed: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Could not stop sharing: ${e.message}')));
     }
   }
 
