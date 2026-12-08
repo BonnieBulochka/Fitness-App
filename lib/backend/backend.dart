@@ -54,6 +54,9 @@ class BackendException implements Exception {
 abstract class Backend {
   bool get enabled;
   BackendUser? get currentUser;
+
+  /// Sign-ins and sign-outs as they happen (not the session restored at
+  /// start-up, nor token refreshes): a sign-in here was just made.
   Stream<BackendUser?> get userChanges;
 
   /// Emails a one-time sign-in code. Creates the account if the email is

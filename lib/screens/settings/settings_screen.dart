@@ -431,7 +431,8 @@ class _CloudTile extends ConsumerWidget {
     if (!sync.enabled) return const SizedBox.shrink();
     final t = Theme.of(context);
     if (!sync.signedIn) {
-      return ListTile(
+      final registered = ref.watch(accountProvider.select((a) => a.isRegistered));
+      final signIn = ListTile(
         key: const Key('cloudSignIn'),
         leading: const Icon(Icons.cloud_off_outlined),
         title: const Text('Stored on this phone only'),
@@ -442,6 +443,20 @@ class _CloudTile extends ConsumerWidget {
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SignInScreen())),
+      );
+      if (!registered) return signIn;
+      // An account on this phone without a cloud session can still sign out.
+      return Column(
+        children: [
+          signIn,
+          ListTile(
+            key: const Key('signOut'),
+            leading: const Icon(Icons.logout),
+            title: const Text('Sign out'),
+            subtitle: const Text('Your data stays on this phone'),
+            onTap: () => _signOut(context, ref),
+          ),
+        ],
       );
     }
     final last = sync.lastSynced;
@@ -492,7 +507,8 @@ class _CloudTile extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final backup = ref.read(accountProvider).premium;
+    // Without a cloud session the data stays on this phone either way.
+    final backup = ref.read(accountProvider).premium && ref.read(syncProvider).signedIn;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

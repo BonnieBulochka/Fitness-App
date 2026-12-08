@@ -7,6 +7,7 @@ import 'package:fitness_app/backend/sync_controller.dart';
 import 'package:fitness_app/backend/sync_engine.dart';
 import 'package:fitness_app/data/providers.dart';
 import 'package:fitness_app/screens/onboarding/email_code_screen.dart';
+import 'package:fitness_app/screens/onboarding/register_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fitness_app/data/local_store.dart';
@@ -324,6 +325,51 @@ void main() {
     expect(_ids(store, 'routines'), ['split_leg_1']);
   });
 
+  test('a leftover cloud session is ended before emailing a new account its link', () async {
+    // An older sign-out left the cloud session behind; the phone shows a guest.
+    final b = FakeBackend();
+    final c = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(await _store()), backendProvider.overrideWithValue(b)],
+    );
+    addTearDown(c.dispose);
+    c.listen(syncProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(c.read(syncProvider).signedIn, isTrue);
+    expect(c.read(accountProvider).isRegistered, isFalse);
+
+    await c.read(syncProvider.notifier).sendCode('new@example.com', name: 'New');
+    expect(b.codesSent, ['new@example.com']);
+    expect(b.user, isNull);
+    expect(c.read(syncProvider).signedIn, isFalse);
+    // Coming back from the Mail app syncs nothing and signs in no one.
+    await c.read(syncProvider.notifier).syncNow();
+    expect(c.read(syncProvider).signedIn, isFalse);
+  });
+
+  test('sign out with an account but no cloud session: back to a guest, data kept', () async {
+    final store = await _store();
+    final b = FakeBackend()..user = null;
+    final c = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store), backendProvider.overrideWithValue(b)],
+    );
+    addTearDown(c.dispose);
+    c.listen(syncProvider, (_, _) {});
+    final consent = ConsentRecord(
+      termsVersion: termsVersion,
+      privacyVersion: privacyVersion,
+      acceptedAt: DateTime.utc(2026, 12, 1),
+      healthData: true,
+      photos: true,
+    );
+    c.read(accountProvider.notifier).register(email: 'kate@example.com', name: 'Kate', consent: consent);
+    c.read(accountProvider.notifier).setPremium(true);
+    store.writeObject('goals', {'kcal': 1800});
+
+    expect(await c.read(syncProvider.notifier).signOut(), isFalse);
+    expect(c.read(accountProvider).isRegistered, isFalse);
+    expect(store.readObject('goals'), {'kcal': 1800});
+  });
+
   test('signed out: nothing is sent', () async {
     final b = FakeBackend()..user = null;
     final s = await _store();
@@ -393,6 +439,27 @@ void main() {
     }
     expect(find.byType(EmailCodeScreen), findsNothing);
     expect(result, isTrue);
+  });
+
+  testWidgets('register form: the name and email boxes have room for their labels', (tester) async {
+    final store = await _store();
+    final c = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store), backendProvider.overrideWithValue(FakeBackend())],
+    );
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: RegisterScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final name = tester.getRect(find.byKey(const Key('registerName')));
+    final email = tester.getRect(find.byKey(const Key('registerEmail')));
+    final divider = tester.getRect(find.text('or with email'));
+    // A focused field's label sits on its top border: it needs space above.
+    expect(email.top - name.bottom, greaterThanOrEqualTo(12));
+    expect(name.top - divider.bottom, greaterThanOrEqualTo(12));
   });
 
   testWidgets('sign in on a new phone, see the data, sign out again', (tester) async {

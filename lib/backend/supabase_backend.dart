@@ -30,7 +30,9 @@ class SupabaseBackend implements Backend {
   BackendUser? get currentUser => _map(_client.auth.currentUser);
 
   @override
-  Stream<BackendUser?> get userChanges => _client.auth.onAuthStateChange.map((s) => _map(s.session?.user));
+  Stream<BackendUser?> get userChanges => _client.auth.onAuthStateChange
+      .where((s) => s.event != AuthChangeEvent.initialSession && s.event != AuthChangeEvent.tokenRefreshed)
+      .map((s) => _map(s.session?.user));
 
   Future<T> _guard<T>(Future<T> Function() f) async {
     try {

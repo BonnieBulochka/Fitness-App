@@ -142,6 +142,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   const Expanded(child: Divider()),
                 ],
               ),
+              const SizedBox(height: 16),
             ] else
               Card(
                 child: ListTile(
@@ -151,14 +152,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   trailing: TextButton(onPressed: () => setState(() => _social = null), child: const Text('Change')),
                 ),
               ),
+            if (_social != null) const SizedBox(height: 16),
             TextFormField(
+              key: const Key('registerName'),
               controller: _name,
+              textCapitalization: TextCapitalization.words,
+              autofillHints: const [AutofillHints.name],
               decoration: const InputDecoration(labelText: 'Name'),
               validator: (v) => v == null || v.trim().isEmpty ? 'Enter your name' : null,
             ),
+            const SizedBox(height: 16),
             TextFormField(
+              key: const Key('registerEmail'),
               controller: _email,
               keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
               decoration: const InputDecoration(labelText: 'Email'),
               validator: (v) =>
                   v != null && RegExp(r'^\S+@\S+\.\S+$').hasMatch(v.trim()) ? null : 'Enter a valid email',

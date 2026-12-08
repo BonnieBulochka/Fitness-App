@@ -57,7 +57,19 @@ class SyncController extends Notifier<SyncStatus> {
       if (backup || key == 'consent_log' || key == 'account') _schedule();
     };
     final sub = _backend.userChanges.listen((u) {
-      if (u?.id == state.user?.id) return;
+      if (u != null && u.id == state.user?.id) {
+        // Signed in again (the email link) to the session the phone
+        // already had, or the link opened the app from closed: bring the
+        // latest data (which also tells the waiting screen it is done)
+        // and, on a guest phone, this account becomes the phone's.
+        syncNow().then((_) {
+          if (ref.mounted && state.error == null && !ref.read(accountProvider).isRegistered) {
+            ref.read(accountProvider.notifier).adoptSignedIn(email: u.email ?? '', name: u.displayName);
+          }
+        });
+        return;
+      }
+      if (u == null && state.user == null) return;
       if (u == null) {
         state = state.copyWith(clearUser: true);
       } else {
@@ -113,19 +125,33 @@ class SyncController extends Notifier<SyncStatus> {
     }
   }
 
-  /// "Me" always shows the email the cloud account signs in with.
+  /// "Me" always shows the email the cloud account signs in with. Only for
+  /// an account already on this phone: a guest becomes registered only by
+  /// signing in, never by a session left over from an older sign-out.
   void _followCloudEmail() {
     final email = state.user?.email;
     if (email == null || email.isEmpty) return;
     final account = ref.read(accountProvider);
+    if (!account.isRegistered) return;
     final cloudName = state.user?.displayName;
     if (account.email != email || (account.displayName == null && cloudName != null)) {
       ref.read(accountProvider.notifier).adoptSignedIn(email: email, name: cloudName);
     }
   }
 
-  /// Emails a sign-in code (creating the cloud account if needed).
-  Future<void> sendCode(String email, {String? name}) => _backend.sendEmailCode(email, name: name);
+  /// Emails a sign-in code (creating the cloud account if needed). A cloud
+  /// session this phone still holds without an account on it (left over
+  /// from an older sign-out) is ended first, so only the new email's link
+  /// signs in.
+  Future<void> sendCode(String email, {String? name}) async {
+    if (state.signedIn && !ref.read(accountProvider).isRegistered) {
+      _debounce?.cancel();
+      await _backend.signOut().catchError((_) {});
+      await _engine.reset();
+      state = SyncStatus(enabled: state.enabled);
+    }
+    await _backend.sendEmailCode(email, name: name);
+  }
 
   /// Checks the code, signs in and brings the account's data to this phone,
   /// merged with anything entered here before.
@@ -158,9 +184,11 @@ class SyncController extends Notifier<SyncStatus> {
   /// data exists only here, so it is kept, as a guest's: returns false then.
   Future<bool> signOut() async {
     _debounce?.cancel();
-    if (!backup) {
-      await _engine.pushConsent().catchError((_) {});
-      await _backend.signOut();
+    // Without the subscription the data lives only here; without a cloud
+    // session nothing can be sent: either way it stays, as a guest's.
+    if (!backup || !state.signedIn) {
+      if (state.signedIn) await _engine.pushConsent().catchError((_) {});
+      await _backend.signOut().catchError((_) {});
       await _engine.reset();
       ref.read(accountProvider.notifier).signedOutKeepingData();
       state = SyncStatus(enabled: state.enabled);
