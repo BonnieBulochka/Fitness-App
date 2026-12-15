@@ -57,8 +57,13 @@ class HealthSyncNotifier extends Notifier<HealthLink> {
     _timer = Timer.periodic(every, (_) => run());
   }
 
-  /// Asks for access (once), remembers it and imports straight away.
+  /// Asks for access the first time only, remembers it and imports straight
+  /// away. Once connected nothing is asked (or logged as a consent) again.
   Future<bool> connect({String source = 'health connection'}) async {
+    if (state.connected) {
+      await run();
+      return true;
+    }
     final ok = await HealthService.instance.connect();
     if (!ok) return false;
     ref.read(accountProvider.notifier).setHealthConnection(true, source: source);

@@ -125,10 +125,13 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
+    // iOS stops a request when the app is left: pick the assessment up again.
+    _life = AppLifecycleListener(onResume: () => ref.read(coachControllerProvider).reviewPendingCheckIn());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       syncCheckInReminder(ref);
       ref.read(coachControllerProvider).reviewPendingCheckIn();
@@ -141,6 +144,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       // Recipes shared while offline are published now.
       ref.read(communityRecipesProvider.notifier).publishPending();
     });
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
   }
 
   /// Guests are reminded of what an account adds: once at the start, then

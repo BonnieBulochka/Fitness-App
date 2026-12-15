@@ -64,18 +64,10 @@ class CoachContext {
   List<WorkoutLog> get workoutsThisWeek => workouts.where((w) => !w.date.isBefore(weekStart)).toList();
 
   /// Personal records set this week.
-  List<PersonalRecord> get recordsThisWeek {
-    final out = <PersonalRecord>[];
-    final history = <SetLog>[];
-    for (final w in workouts) {
-      for (final s in w.sets) {
-        final r = checkRecord(s, history);
-        if (r != null && !w.date.isBefore(weekStart)) out.add(r);
-        history.add(s);
-      }
-    }
-    return out;
-  }
+  List<PersonalRecord> get recordsThisWeek => [
+    for (final (w, r) in recordsIn(workouts))
+      if (!w.date.isBefore(weekStart)) r,
+  ];
 
   Map<String, dynamic> toJson() => {
     'name': name,

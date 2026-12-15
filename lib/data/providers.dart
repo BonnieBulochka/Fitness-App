@@ -14,6 +14,7 @@ import '../models/profile.dart';
 import '../models/progress.dart';
 import '../models/trainer.dart';
 import '../models/workout.dart';
+import '../services/barcodes.dart';
 import 'local_store.dart';
 import 'seed_data.dart';
 import 'trainer_seed.dart';
@@ -179,6 +180,16 @@ class AccountNotifier extends Notifier<Account> {
     }
   }
 
+  /// The user agreed to the AI processing. Always logged, also when the
+  /// account already says so: the server only goes by the log.
+  void grantAiProcessing({required String source}) {
+    final c = state.consent;
+    if (c == null) return;
+    final after = c.copyWith(aiProcessing: true);
+    _logConsent(c.copyWith(aiProcessing: false), after, source, state.email);
+    _set(Account(email: state.email, displayName: state.displayName, consent: after, premium: state.premium));
+  }
+
   /// Records the Apple Health / Health Connect permission in the consent
   /// log ([granted] when connecting, false when the user withdraws it).
   /// A withdrawal is always logged, even for a link made before this
@@ -266,6 +277,9 @@ class AccountNotifier extends Notifier<Account> {
     ref.invalidate(checkInsProvider);
     ref.invalidate(recipesProvider);
     ref.invalidate(workoutLogsProvider);
+    ref.invalidate(gymsProvider);
+    ref.invalidate(currentGymProvider);
+    ref.invalidate(exerciseNotesProvider);
     ref.invalidate(cardioProvider);
     ref.invalidate(completedMealsProvider);
     ref.invalidate(profileProvider);
@@ -280,6 +294,18 @@ class AccountNotifier extends Notifier<Account> {
 }
 
 final accountProvider = NotifierProvider<AccountNotifier, Account>(AccountNotifier.new);
+
+/// The AI processing was agreed to AND that answer is in the consent log.
+/// Without the log line (accounts from before it was kept) the server refuses
+/// every AI request, so the user has to be asked again.
+final aiConsentProvider = Provider<bool>((ref) {
+  if (!(ref.watch(accountProvider).consent?.aiProcessing ?? false)) return false;
+  ConsentLogEntry? latest;
+  for (final e in ref.watch(consentLogProvider)) {
+    if (e.purpose == ConsentPurpose.aiProcessing && (latest == null || !e.at.isBefore(latest.at))) latest = e;
+  }
+  return latest?.granted ?? false;
+});
 
 /// Append-only consent log. Never edited or removed, not even on deletion.
 class ConsentLogNotifier extends Notifier<List<ConsentLogEntry>> {
@@ -317,8 +343,10 @@ class FoodLibraryNotifier extends PersistedList<FoodItem> {
       _store.writeList(storageKey, state.where((f) => f.source != FoodSource.standard).map(toJson).toList());
 
   FoodItem? byBarcode(String code) {
+    final wanted = productNumber(code) ?? code;
     for (final f in state) {
-      if (f.barcode == code) return f;
+      final b = f.barcode;
+      if (b != null && (b == code || productNumber(b) == wanted)) return f;
     }
     return null;
   }
@@ -609,6 +637,61 @@ class WorkoutLogsNotifier extends PersistedList<WorkoutLog> {
     state = [...state]..sort((a, b) => a.date.compareTo(b.date));
   }
 }
+
+/// The gyms the user trains at; the first one is there from the start.
+class GymsNotifier extends PersistedList<Gym> {
+  @override
+  String get storageKey => 'gyms';
+  @override
+  List<Gym> get initial => const [Gym.main];
+  @override
+  Gym fromJson(Map<String, dynamic> json) => Gym.fromJson(json);
+  @override
+  Map<String, dynamic> toJson(Gym item) => item.toJson();
+  @override
+  String idOf(Gym item) => item.id;
+}
+
+final gymsProvider = NotifierProvider<GymsNotifier, List<Gym>>(GymsNotifier.new);
+
+/// The gym of the last workout, offered for the next one.
+class CurrentGymNotifier extends Notifier<Gym> {
+  static const _key = 'current_gym';
+
+  @override
+  Gym build() {
+    final gyms = ref.watch(gymsProvider);
+    final id = ref.read(localStoreProvider).readObject(_key)?['id'];
+    return gyms.firstWhere((g) => g.id == id, orElse: () => gyms.firstOrNull ?? Gym.main);
+  }
+
+  void set(Gym gym) {
+    ref.read(localStoreProvider).writeObject(_key, {'id': gym.id});
+    state = gym;
+  }
+}
+
+final currentGymProvider = NotifierProvider<CurrentGymNotifier, Gym>(CurrentGymNotifier.new);
+
+/// The user's notes on an exercise at a gym ("seat 4, blue cable tower").
+class ExerciseNotesNotifier extends Notifier<Map<String, String>> {
+  static const _key = 'exercise_notes';
+  static String _id(String gymId, String exerciseId) => '$gymId|$exerciseId';
+
+  @override
+  Map<String, String> build() =>
+      ref.read(localStoreProvider).readObject(_key)?.map((k, v) => MapEntry(k, v as String)) ?? const {};
+
+  String of(String gymId, String exerciseId) => state[_id(gymId, exerciseId)] ?? '';
+
+  void set(String gymId, String exerciseId, String text) {
+    // An empty note stays as '' so the removal also reaches other phones.
+    state = {...state, _id(gymId, exerciseId): text.trim()};
+    ref.read(localStoreProvider).writeObject(_key, state);
+  }
+}
+
+final exerciseNotesProvider = NotifierProvider<ExerciseNotesNotifier, Map<String, String>>(ExerciseNotesNotifier.new);
 
 final workoutLogsProvider = NotifierProvider<WorkoutLogsNotifier, List<WorkoutLog>>(WorkoutLogsNotifier.new);
 

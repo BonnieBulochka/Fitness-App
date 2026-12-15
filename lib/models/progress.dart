@@ -1,3 +1,5 @@
+import '../services/app_files.dart';
+
 /// The three standard progress-photo angles.
 enum PhotoPose {
   front('Front'),
@@ -144,11 +146,11 @@ class CheckIn {
   static Map<PhotoPose, String> _readPhotos(Map<String, dynamic> j) {
     final m = j['photos'] as Map?;
     if (m != null) {
-      return {for (final e in m.entries) PhotoPose.values.byName(e.key as String): e.value as String};
+      return {for (final e in m.entries) PhotoPose.values.byName(e.key as String): currentPath(e.value as String)};
     }
     // Older check-ins stored an unlabelled list: treat them as front/side/back.
     final legacy = (j['photoPaths'] as List? ?? []).cast<String>();
-    return {for (var i = 0; i < legacy.length && i < 3; i++) PhotoPose.values[i]: legacy[i]};
+    return {for (var i = 0; i < legacy.length && i < 3; i++) PhotoPose.values[i]: currentPath(legacy[i])};
   }
 }
 

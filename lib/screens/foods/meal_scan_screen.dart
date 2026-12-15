@@ -5,12 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../data/providers.dart';
+import '../../backend/backend.dart' show BackendException;
+import '../../backend/sync_controller.dart' show syncProvider;
 import '../../models/food.dart';
 import '../../services/meal_recognition.dart';
 import '../../widgets/macro_rings.dart';
 import 'food_search_screen.dart';
-
-final mealRecognizerProvider = Provider<MealRecognizer>((ref) => MockMealRecognizer());
 
 class _Item {
   _Item(this.food, double grams, this.confidence) : grams = TextEditingController(text: '${grams.round()}');
@@ -33,20 +33,36 @@ class _MealScanScreenState extends ConsumerState<MealScanScreen> {
   String? _photo;
   bool _analysing = false;
   List<_Item>? _items;
+  String? _error;
 
   Future<void> _take(ImageSource source) async {
     final picked = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 85);
     if (picked == null) return;
+    await _analyse(picked.path);
+  }
+
+  Future<void> _analyse(String path) async {
     setState(() {
-      _photo = picked.path;
+      _photo = path;
       _analysing = true;
       _items = null;
+      _error = null;
     });
-    final found = await ref.read(mealRecognizerProvider).recognise(picked.path, ref.read(foodLibraryProvider));
+    List<DetectedFood>? found;
+    String? error;
+    try {
+      await ref.read(syncProvider.notifier).sendConsent();
+      found = await ref.read(mealRecognizerProvider).recognise(path, ref.read(foodLibraryProvider));
+    } on BackendException catch (e) {
+      error = e.message;
+    } catch (_) {
+      error = 'The photo could not be analysed. Please try again.';
+    }
     if (!mounted) return;
     setState(() {
       _analysing = false;
-      _items = [for (final d in found) _Item(d.food, d.grams, d.confidence)];
+      _error = error;
+      _items = found == null ? null : [for (final d in found) _Item(d.food, d.grams, d.confidence)];
     });
   }
 
@@ -129,13 +145,23 @@ class _MealScanScreenState extends ConsumerState<MealScanScreen> {
                   const Text('Recognising foods and estimating portions'),
                 ],
               )
-            else if (items != null) ...[
+            else if (_error case final error?) ...[
+              Text(error, key: const Key('mealScanError'), textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: () => _analyse(_photo!), child: const Text('Try again')),
+              TextButton(onPressed: () => _take(ImageSource.camera), child: const Text('Take another photo')),
+            ] else if (items != null) ...[
               Row(
                 children: [
                   Expanded(child: Text('Found on your plate', style: t.textTheme.titleMedium)),
                   TextButton.icon(onPressed: _addItem, icon: const Icon(Icons.add), label: const Text('Add')),
                 ],
               ),
+              if (items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text('No food found in this photo. Take another one, or add the foods yourself.'),
+                ),
               for (final i in items)
                 Card(
                   child: Padding(
@@ -182,7 +208,7 @@ class _MealScanScreenState extends ConsumerState<MealScanScreen> {
               ),
               TextButton(onPressed: () => _take(ImageSource.camera), child: const Text('Retake photo')),
               Text(
-                'Demo: recognition is simulated until the AI backend is connected.',
+                'Portions and nutrition are estimates by the AI from one photo. Hidden oil and sauces are easy to miss.',
                 textAlign: TextAlign.center,
                 style: t.textTheme.bodySmall,
               ),

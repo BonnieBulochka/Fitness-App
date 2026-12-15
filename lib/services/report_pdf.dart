@@ -238,10 +238,10 @@ Future<Uint8List> buildReportPdf(ProgressReport r) async {
             headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
             cellStyle: const pw.TextStyle(fontSize: 9),
             headerDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF3E1EB)),
-            headers: ['Exercise', 'Sessions', 'First', 'Last'],
+            headers: ['Exercise', 'Workout', 'Sessions', 'First', 'Last'],
             data: [
               for (final e in r.exercises)
-                [_t(exerciseById(e.exerciseId).name), '${e.sessions}', _set(e.first), _set(e.last)],
+                [_t(exerciseById(e.exerciseId).name), _t(e.routineName), '${e.sessions}', _set(e.first), _set(e.last)],
             ],
           ),
         ],

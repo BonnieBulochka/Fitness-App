@@ -111,15 +111,51 @@ class WorkoutRoutine {
 
   const WorkoutRoutine({required this.id, required this.name, required this.exercises});
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'exercises': exercises.map((e) => e.toJson()).toList()};
+  /// Version of the saved data, see [_splitUpper1].
+  static const _rev = 2;
 
-  factory WorkoutRoutine.fromJson(Map<String, dynamic> j) => WorkoutRoutine(
-    id: j['id'] as String,
-    name: j['name'] as String,
-    exercises: (j['exercises'] as List)
-        .map((e) => RoutineExercise.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList(),
-  );
+  /// Upper Day 1 of the built-in split was first saved with a dumbbell
+  /// lateral raise (it is done on the cable) and the stomach vacuum (not
+  /// wanted there). Copies saved before [_rev] 2 are corrected when read;
+  /// later edits by the user are left alone.
+  static const _splitUpper1 = 'split_upper_1';
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'rev': _rev,
+    'exercises': exercises.map((e) => e.toJson()).toList(),
+  };
+
+  factory WorkoutRoutine.fromJson(Map<String, dynamic> j) {
+    final fix = j['id'] == _splitUpper1 && (j['rev'] as int? ?? 1) < 2;
+    return WorkoutRoutine(
+      id: j['id'] as String,
+      name: j['name'] as String,
+      exercises: [
+        for (final e in j['exercises'] as List)
+          if (!fix || (e as Map)['exerciseId'] != 'ex_vacuum')
+            RoutineExercise.fromJson({
+              ...Map<String, dynamic>.from(e as Map),
+              if (fix && e['exerciseId'] == 'ex_lateral_raise') 'exerciseId': 'ex_cable_lateral',
+            }),
+      ],
+    );
+  }
+}
+
+/// A place the user trains at. The same machine exercise feels different on
+/// another gym's equipment, so machine and cable weights are kept per gym.
+class Gym {
+  final String id;
+  final String name;
+  const Gym({required this.id, required this.name});
+
+  /// Workouts saved before gyms existed belong to this one.
+  static const main = Gym(id: 'main', name: 'My gym');
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+  factory Gym.fromJson(Map<String, dynamic> j) => Gym(id: j['id'] as String, name: j['name'] as String);
 }
 
 /// One performed set.
@@ -162,6 +198,15 @@ class WorkoutLog {
   /// Exact length of the workout (newer logs only).
   final int? durationSeconds;
 
+  /// Where it was done ([Gym.main] for older workouts). The name is kept for
+  /// the history in case the gym is removed from the list.
+  final String gymId;
+  final String? gymName;
+
+  /// Exercises done instead of one of the routine's (other equipment):
+  /// id done → id in the routine.
+  final Map<String, String> swaps;
+
   const WorkoutLog({
     required this.id,
     required this.routineId,
@@ -170,6 +215,9 @@ class WorkoutLog {
     required this.sets,
     this.durationMinutes = 0,
     this.durationSeconds,
+    this.gymId = 'main',
+    this.gymName,
+    this.swaps = const {},
   });
 
   Map<String, dynamic> toJson() => {
@@ -180,6 +228,10 @@ class WorkoutLog {
     'sets': sets.map((s) => s.toJson()).toList(),
     'durationMinutes': durationMinutes,
     if (durationSeconds != null) 'durationSeconds': durationSeconds,
+    'gymId': gymId,
+    'gymName': ?gymName,
+    if (swaps.isNotEmpty) 'swaps': swaps,
+    'rev': 2,
   };
 
   factory WorkoutLog.fromJson(Map<String, dynamic> j) => WorkoutLog(
@@ -187,9 +239,20 @@ class WorkoutLog {
     routineId: j['routineId'] as String,
     routineName: j['routineName'] as String? ?? '',
     date: DateTime.parse(j['date'] as String),
-    sets: (j['sets'] as List).map((e) => SetLog.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+    sets: [
+      for (final e in j['sets'] as List)
+        SetLog.fromJson({
+          ...Map<String, dynamic>.from(e as Map),
+          // Upper Day 1 was always done on the cable, see WorkoutRoutine.
+          if (j['routineId'] == 'split_upper_1' && j['rev'] == null && e['exerciseId'] == 'ex_lateral_raise')
+            'exerciseId': 'ex_cable_lateral',
+        }),
+    ],
     durationMinutes: j['durationMinutes'] as int? ?? 0,
     durationSeconds: j['durationSeconds'] as int?,
+    gymId: j['gymId'] as String? ?? Gym.main.id,
+    gymName: j['gymName'] as String?,
+    swaps: Map<String, String>.from(j['swaps'] as Map? ?? const {}),
   );
 }
 

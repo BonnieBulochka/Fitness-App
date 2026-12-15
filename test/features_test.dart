@@ -51,7 +51,7 @@ void main() {
 
     test('heavier weight is a record', () {
       final r = checkRecord(const SetLog(exerciseId: 'ex_squat', reps: 3, weightKg: 70), history);
-      expect(r?.message, contains('Heaviest ever: 70 kg'));
+      expect(r?.message, contains('Heaviest yet: 70 kg'));
     });
 
     test('more reps at the same weight is a record', () {

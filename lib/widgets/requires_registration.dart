@@ -11,7 +11,7 @@ import '../services/profile_photo.dart';
 const accountFeatures = <(IconData, String, String)>[
   (Icons.insights_outlined, 'Progress reports', 'PDF reports and a weekly check-in reminder'),
   (Icons.psychology_outlined, 'AI coach', 'Personal feedback on every check-in'),
-  (Icons.auto_awesome, 'AI food scanning', 'Snap your plate and get the calories'),
+  (Icons.auto_awesome, 'AI food scanning', 'With the AI coach subscription: snap your plate and get the calories'),
   (
     Icons.cloud_done_outlined,
     'Backup and sync',

@@ -39,6 +39,7 @@ class SyncEngine {
     'trainers',
     'coaching_requests',
     'health_link',
+    'current_gym',
     'profile_photo',
     'signup_nudge',
     'signup_reminder',

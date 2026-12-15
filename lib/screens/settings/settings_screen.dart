@@ -155,7 +155,7 @@ class SettingsScreen extends ConsumerWidget {
             SwitchListTile(
               secondary: const Icon(Icons.auto_awesome_outlined),
               title: const Text('AI processing of my data and photos'),
-              value: consent.aiProcessing,
+              value: ref.watch(aiConsentProvider),
               onChanged: (v) => v
                   ? askAiConsent(context, ref, source: 'settings – privacy')
                   : ref.read(accountProvider.notifier).updateConsent(consent.copyWith(aiProcessing: false)),

@@ -57,6 +57,11 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
     _wins = TextEditingController(text: c?.wins ?? '');
     _challenges = TextEditingController(text: c?.challenges ?? '');
     _activeKcal = c?.avgActiveKcal;
+    // Apple Health was allowed before: nothing to ask or tap any more.
+    if (_activeKcal == null && ref.read(healthSyncProvider).connected) {
+      _loadingHealth = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _importActivity(quiet: true));
+    }
   }
 
   /// Average steps and water over the 7 days before the check-in date.
@@ -121,15 +126,17 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
     setState(() => _photos[pose] = dest);
   }
 
-  Future<void> _importActivity() async {
+  Future<void> _importActivity({bool quiet = false}) async {
     setState(() => _loadingHealth = true);
     try {
       final ok = await ref.read(healthSyncProvider.notifier).connect(source: 'check-in');
       if (!ok) throw Exception('Permission not granted');
       final summary = await HealthService.instance.lastDays(7);
-      setState(() => _activeKcal = summary.avgActiveKcal.roundToDouble());
+      final kcal = summary.avgActiveKcal.roundToDouble();
+      // Nothing came back: don't write a 0 nobody asked for.
+      if (mounted && (kcal > 0 || !quiet)) setState(() => _activeKcal = kcal);
     } catch (e) {
-      if (mounted) {
+      if (mounted && !quiet) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not read health data: $e')));
       }
     } finally {
@@ -348,7 +355,11 @@ class _CheckInFormScreenState extends ConsumerState<CheckInFormScreen> {
               subtitle: const Text('Last 7 days from your watch or fitness tracker'),
               trailing: _loadingHealth
                   ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                  : TextButton(onPressed: _importActivity, child: const Text('Import')),
+                  : TextButton(
+                      key: const Key('importHealth'),
+                      onPressed: _importActivity,
+                      child: Text(ref.watch(healthSyncProvider).connected ? 'Refresh' : 'Import'),
+                    ),
             ),
           ),
         ],

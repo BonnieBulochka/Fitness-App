@@ -125,6 +125,13 @@ class SyncController extends Notifier<SyncStatus> {
     }
   }
 
+  /// The AI features are allowed only once the server has the consent given
+  /// on this phone: send it now rather than with the next sync.
+  Future<void> sendConsent() async {
+    if (!state.signedIn) return;
+    await _engine.pushConsent().catchError((_) {});
+  }
+
   /// "Me" always shows the email the cloud account signs in with. Only for
   /// an account already on this phone: a guest becomes registered only by
   /// signing in, never by a session left over from an older sign-out.

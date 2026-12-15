@@ -227,7 +227,7 @@ void main() {
       await tester.tap(find.byKey(const Key('finishWorkout')));
       await tester.pumpAndSettle();
       expect(find.text('Workout complete!'), findsOneWidget);
-      expect(find.textContaining('Heaviest ever: 65 kg'), findsOneWidget);
+      expect(find.textContaining('Heaviest yet: 65 kg'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

@@ -1,4 +1,5 @@
-// The AI coach: the weekly assessment of a check-in and the coach chat.
+// The AI coach: the weekly assessment of a check-in and the coach chat, and
+// reading photos of meals ("meal") and food labels ("label").
 //
 // The app sends this user's own data (profile and screening answers, check-ins
 // with their answers and notes, the food log, workouts, cardio and steps from
@@ -86,6 +87,74 @@ Answer the user's latest message as their coach, specifically for them, using th
 question needs data you do not have, say so and ask for it. Keep it short unless they ask for detail.
 `;
 
+const MEAL_TASK = `
+The photo shows a meal. List every food and drink you can actually see, each component separately (rice,
+chicken, sauce, visible oil or butter), and estimate the weight in grams as served, using the plate,
+cutlery and hands for scale. Never invent foods that are not visible. If there is no food in the photo,
+return an empty list. Answer with a JSON object only:
+{"items": [{"name": "<short English name, e.g. 'Chicken breast, grilled'>", "grams": n, "confidence": 0-1,
+"per100g": {"kcal": n, "protein": n, "carbs": n, "fat": n}}]}
+per100g is the typical nutrition of that food as prepared, per 100 g. At most 15 items.
+`;
+
+const LABEL_TASK = `
+The photo shows food packaging, in any language and script. Read the nutrition values: they may be in a
+table or in plain running text (for example Russian "Пищевая ценность в 100 г: белки – 12 г, жиры – 5 г,
+углеводы – 60 г, 340 ккал"). Only report what is printed; never guess or fill in typical values: use null
+for anything you cannot read. Give values per 100 g (or 100 ml). If only values per serving are printed and
+the serving weight is printed too, convert them to 100 g. If the serving weight is missing, return the
+values as null. If only kJ is printed, kcal = kJ / 4.184. "carbs" is total carbohydrate, "fat" total fat.
+Answer with a JSON object only: {"name": "<product name as printed, or null>", "brand": "<or null>",
+"kcal": n, "protein": n, "carbs": n, "fat": n, "sugar": n, "fiber": n}
+`;
+
+/** A failure the user should hear about, in plain words. */
+class AiError extends Error {}
+
+// deno-lint-ignore no-explicit-any
+async function askModel(key: string, model: string, messages: any[], asJson: boolean, effort: string) {
+  // Supabase ends a request after 150 s: give up just before that, with a
+  // clear message instead of a bare timeout.
+  const signal = AbortSignal.timeout(140_000);
+  const call = (withEffort: boolean) =>
+    fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      signal,
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages,
+        ...(withEffort ? { reasoning_effort: effort } : {}),
+        ...(asJson ? { response_format: { type: "json_object" } } : {}),
+      }),
+    });
+  try {
+    let ai = await call(/^(gpt-5|o\d)/.test(model));
+    let problem = ai.ok ? "" : await ai.text();
+    if (ai.status === 400 && problem.includes("reasoning_effort")) {
+      ai = await call(false);
+      problem = ai.ok ? "" : await ai.text();
+    }
+    if (!ai.ok) {
+      console.error("AI provider", ai.status, problem);
+      if (ai.status === 401) throw new AiError("The AI provider refused the server's API key.");
+      if (problem.includes("insufficient_quota")) throw new AiError("The AI provider account has no credit left.");
+      if (ai.status === 429) throw new AiError("The AI is busy. Please try again in a minute.");
+      if (ai.status === 404 || ai.status === 403) throw new AiError(`The AI model "${model}" is not available.`);
+      throw new AiError(`The AI could not answer just now (${ai.status}).`);
+    }
+    const out = await ai.json();
+    const text = String(out.choices?.[0]?.message?.content ?? "").trim();
+    if (!text) throw new AiError("The AI sent an empty answer. Please try again.");
+    return text;
+  } catch (e) {
+    if (e instanceof AiError) throw e;
+    console.error("AI call", e);
+    if ((e as Error).name === "TimeoutError") throw new AiError("The AI took too long. Please try again.");
+    throw new AiError("The AI could not be reached. Please try again.");
+  }
+}
+
 type Img = { pose: string; when: "previous" | "latest"; dataUrl: string };
 
 Deno.serve(async (req) => {
@@ -123,7 +192,8 @@ Deno.serve(async (req) => {
   const model = Deno.env.get("OPENAI_MODEL") ?? "gpt-5";
 
   let body: {
-    mode: "review" | "chat";
+    mode: "review" | "chat" | "meal" | "label";
+    image?: string;
     data: unknown;
     photos?: Img[];
     history?: { fromUser: boolean; text: string }[];
@@ -133,6 +203,28 @@ Deno.serve(async (req) => {
     body = await req.json();
   } catch {
     return json({ error: "Bad request" }, 400);
+  }
+
+  if (body.mode === "meal" || body.mode === "label") {
+    if (!body.image?.startsWith("data:image/")) return json({ error: "The photo is missing." }, 400);
+    try {
+      const text = await askModel(
+        key,
+        model,
+        [{
+          role: "user",
+          content: [
+            { type: "text", text: body.mode === "meal" ? MEAL_TASK : LABEL_TASK },
+            { type: "image_url", image_url: { url: body.image, detail: "high" } },
+          ],
+        }],
+        true,
+        "low",
+      );
+      return json(JSON.parse(text));
+    } catch (e) {
+      return json({ error: e instanceof AiError ? e.message : "The AI could not read this photo." }, 502);
+    }
   }
 
   const dataText = "THE USER'S DATA (JSON):\n" + JSON.stringify(body.data);
@@ -156,21 +248,12 @@ Deno.serve(async (req) => {
     messages.push({ role: "user", content: body.message ?? "" });
   }
 
-  const ai = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      messages,
-      ...(body.mode === "review" ? { response_format: { type: "json_object" } } : {}),
-    }),
-  });
-  if (!ai.ok) {
-    console.error("AI provider", ai.status, await ai.text());
-    return json({ error: "The AI coach could not answer just now." }, 502);
+  let text: string;
+  try {
+    text = await askModel(key, model, messages, body.mode === "review", "low");
+  } catch (e) {
+    return json({ error: (e as Error).message }, 502);
   }
-  const out = await ai.json();
-  const text: string = out.choices?.[0]?.message?.content ?? "";
 
   if (body.mode === "review") {
     try {

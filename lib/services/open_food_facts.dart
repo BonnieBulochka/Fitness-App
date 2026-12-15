@@ -15,11 +15,11 @@ class OpenFoodFactsClient {
 
   Future<FoodItem?> lookup(String barcode) async {
     final uri = Uri.https('world.openfoodfacts.org', '/api/v2/product/$barcode.json', {
-      'fields': 'product_name,brands,nutriments',
+      'fields':
+          'code,lang,product_name,product_name_ru,product_name_en,product_name_uk,generic_name,'
+          'generic_name_ru,brands,nutriments',
     });
-    final res = await _client
-        .get(uri, headers: {'User-Agent': 'FitnessAppPoC/0.1'})
-        .timeout(const Duration(seconds: 10));
+    final res = await _client.get(uri, headers: {'User-Agent': 'BonniFit/1.0'}).timeout(const Duration(seconds: 10));
     if (res.statusCode != 200) return null;
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (body['status'] != 1) return null;
@@ -35,9 +35,22 @@ class OpenFoodFactsClient {
       return null;
     }
 
-    final kcal = v('energy-kcal_100g') ?? ((v('energy_100g') ?? 0) / 4.184);
-    final name = (p['product_name'] as String?)?.trim();
-    if (name == null || name.isEmpty) return null;
+    final kcal = v('energy-kcal_100g') ?? ((v('energy_100g') ?? v('energy-kj_100g') ?? 0) / 4.184);
+    // Many products (Russian ones above all) have their name only in their
+    // own language's field, or the bare barcode as the name.
+    final name = [
+      for (final k in [
+        'product_name',
+        'product_name_${p['lang']}',
+        'product_name_ru',
+        'product_name_uk',
+        'product_name_en',
+        'generic_name',
+        'generic_name_ru',
+      ])
+        if (p[k] case final String s when s.trim().isNotEmpty && s.trim() != barcode) s.trim(),
+    ].firstOrNull;
+    if (name == null) return null;
     return FoodItem(
       id: 'off_$barcode',
       name: name,

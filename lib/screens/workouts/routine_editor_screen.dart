@@ -159,7 +159,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                                 const PopupMenuItem(value: 'below', child: Text('Insert exercise below')),
                                 if (i > 0) const PopupMenuItem(value: 'up', child: Text('Move up')),
                                 if (i < _items.length - 1) const PopupMenuItem(value: 'down', child: Text('Move down')),
-                                const PopupMenuItem(value: 'remove', child: Text('Remove')),
+                                const PopupMenuItem(value: 'remove', child: Text('Remove from routine')),
                               ],
                             ),
                           ],

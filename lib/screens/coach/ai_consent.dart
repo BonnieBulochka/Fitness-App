@@ -10,11 +10,10 @@ import '../../data/providers.dart';
 Future<bool> askAiConsent(BuildContext context, WidgetRef ref, {required String source}) async {
   final consent = ref.read(accountProvider).consent;
   if (consent == null) return false;
-  if (consent.aiProcessing) return true;
+  if (ref.read(aiConsentProvider)) return true;
   final ok = await showDialog<bool>(context: context, builder: (_) => const _AiConsentDialog());
   if (ok != true) return false;
-  final now = ref.read(accountProvider).consent!;
-  ref.read(accountProvider.notifier).updateConsent(now.copyWith(aiProcessing: true), source: source);
+  ref.read(accountProvider.notifier).grantAiProcessing(source: source);
   return true;
 }
 
@@ -45,6 +44,7 @@ class _AiConsentDialogState extends State<_AiConsentDialog> {
               '• analyses the changes together with everything in the app: workouts, food log, '
               'steps and workouts from Apple Health, and your check-in answers and notes\n'
               '• explains what the changes mean and adjusts your plan for next week\n\n'
+              'It also reads the photos of meals and food labels you choose to scan.\n\n'
               'To do this, your photos and data are sent to our AI provider, OpenAI (United States). They are used '
               'only for your coaching and never to train AI models. It is an AI, not a person, and not medical '
               'advice. We\'ll notify you when your assessment is ready.',

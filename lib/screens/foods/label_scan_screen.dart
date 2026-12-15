@@ -1,29 +1,37 @@
 import 'package:camera/camera.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../backend/sync_controller.dart' show syncProvider;
+import '../../services/ai_photo.dart';
 import '../../services/label_parser.dart';
 import '../../services/label_scanner.dart';
 
-/// Live nutrition label reader: point the camera at the table and the values
-/// fill in by themselves. When calories, protein, carbs and fat are found and
+/// Live nutrition label reader: point the camera at the table or the text and
+/// the values fill in by themselves. The round button takes a sharp photo
+/// instead, for small print; subscribers have it read by the AI, which
+/// manages any language and layout. When calories, protein, carbs and fat are found and
 /// add up, it finishes automatically; the user then checks and corrects them
 /// in the product form. Pops with a [ParsedLabel].
-class LabelScanScreen extends StatefulWidget {
+class LabelScanScreen extends ConsumerStatefulWidget {
   const LabelScanScreen({super.key});
 
   @override
-  State<LabelScanScreen> createState() => _LabelScanScreenState();
+  ConsumerState<LabelScanScreen> createState() => _LabelScanScreenState();
 }
 
-class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingObserver {
+class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsBindingObserver {
   final _scanner = LabelScanner();
   CameraController? _camera;
   String? _error;
   bool _processing = false;
   bool _done = false;
+
+  /// Reading a photo (taken here or chosen).
+  bool _reading = false;
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
   ParsedLabel? _best;
   final _votes = LabelVotes();
@@ -71,12 +79,12 @@ class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingOb
 
   Future<void> _onFrame(CameraImage img, int rotation) async {
     final now = DateTime.now();
-    if (_processing || _done || now.difference(_last).inMilliseconds < 600) return;
+    if (_processing || _reading || _done || now.difference(_last).inMilliseconds < 600) return;
     _processing = true;
     _last = now;
     try {
       final reading = await _scanner.scanFrame(img, rotation: rotation);
-      if (!mounted || _done) return;
+      if (!mounted || _done || _reading) return;
       if (reading.isEmpty) return;
       _votes.add(reading);
       final best = _votes.best;
@@ -104,17 +112,60 @@ class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingOb
   Future<void> _fromPhoto(ImageSource source) async {
     final photo = await ImagePicker().pickImage(source: source, maxWidth: 2400);
     if (photo == null || !mounted) return;
-    setState(() => _processing = true);
+    await _read(photo.path);
+  }
+
+  /// A still photo is much sharper than a video frame.
+  Future<void> _shoot() async {
+    final c = _camera;
+    if (c == null || _reading) return;
+    setState(() => _reading = true);
     try {
-      final parsed = await _scanner.scanImage(photo.path);
-      if (!mounted) return;
-      _done = true;
-      Navigator.of(context).pop(parsed.merge(_best));
+      if (c.value.isStreamingImages) await c.stopImageStream();
+      final photo = await c.takePicture();
+      if (mounted) await _read(photo.path);
+    } on CameraException {
+      _failed('The photo could not be taken. Try again.');
+    }
+  }
+
+  Future<void> _read(String path) async {
+    setState(() => _reading = true);
+    ParsedLabel? onPhone;
+    try {
+      onPhone = await _scanner.scanImage(path);
     } catch (_) {
-      if (mounted) {
-        setState(() => _processing = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not read that photo.')));
+      // Left to the AI, if it may be used.
+    }
+    ParsedLabel? result = onPhone;
+    final ai = ref.read(aiLabelReaderProvider);
+    if (ai != null) {
+      try {
+        await ref.read(syncProvider.notifier).sendConsent();
+        result = (await ai(path)).merge(onPhone);
+      } catch (_) {
+        // Offline or the server is busy: what the phone read still counts.
       }
+    }
+    if (!mounted) return;
+    if (result == null || result.found == 0) {
+      _failed(
+        'No nutrition values found in this photo. Get closer, so that only the nutrition text is in the picture, '
+        'and avoid reflections.',
+      );
+      return;
+    }
+    _done = true;
+    Navigator.of(context).pop(result.merge(_best));
+  }
+
+  void _failed(String text) {
+    if (!mounted) return;
+    setState(() => _reading = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 6), content: Text(text)));
+    final c = _camera;
+    if (c != null && c.value.isInitialized && !c.value.isStreamingImages) {
+      c.startImageStream((img) => _onFrame(img, c.description.sensorOrientation)).catchError((_) {});
     }
   }
 
@@ -199,7 +250,7 @@ class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingOb
                     right: 16,
                     top: 12,
                     child: Text(
-                      'Fill the frame with the nutrition table and hold still',
+                      'Fill the frame with the nutrition table or text and hold still',
                       textAlign: TextAlign.center,
                       style: t.textTheme.titleSmall?.copyWith(
                         color: Colors.white,
@@ -230,22 +281,34 @@ class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingOb
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      b == null || b.found == 0
-                          ? 'Looking for the label…'
+                      _reading
+                          ? 'Reading the photo…'
+                          : b == null || b.found == 0
+                          ? 'Looking for the label… Small print? Take a photo.'
                           : b.complete
                           ? 'Checking the numbers…'
                           : 'Found ${b.found} of 4 – keep the camera steady',
                       textAlign: TextAlign.center,
                       style: t.textTheme.bodySmall,
                     ),
+                    if (_reading) ...[const SizedBox(height: 8), const LinearProgressIndicator()],
                     const SizedBox(height: 8),
+                    if (c != null) ...[
+                      FilledButton.tonalIcon(
+                        key: const Key('photographLabel'),
+                        icon: const Icon(Icons.photo_camera),
+                        label: const Text('Take a photo of the label'),
+                        onPressed: _reading ? null : _shoot,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     Row(
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
                             icon: const Icon(Icons.photo_library_outlined),
-                            label: const Text('Photo'),
-                            onPressed: _processing && c == null ? null : () => _fromPhoto(ImageSource.gallery),
+                            label: const Text('Library'),
+                            onPressed: _reading ? null : () => _fromPhoto(ImageSource.gallery),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -253,7 +316,7 @@ class _LabelScanScreenState extends State<LabelScanScreen> with WidgetsBindingOb
                           flex: 2,
                           child: FilledButton(
                             key: const Key('useLabelValues'),
-                            onPressed: b == null || b.found == 0 ? null : _finish,
+                            onPressed: _reading || b == null || b.found == 0 ? null : _finish,
                             child: const Text('Use these values'),
                           ),
                         ),

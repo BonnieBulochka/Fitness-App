@@ -15,6 +15,13 @@ import Vision
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TextRecognitionChannel") {
       TextRecognitionChannel.register(with: registrar)
+      // The hold timer keeps the screen on: nobody can touch it in a plank.
+      FlutterMethodChannel(name: "befit/screen", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "keepOn" else { return result(FlutterMethodNotImplemented) }
+          UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
+          result(nil)
+        }
     }
   }
 }
@@ -66,8 +73,16 @@ final class TextRecognitionChannel {
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = false
     request.minimumTextHeight = fast ? 0.012 : 0
-    // Labels are often in several European languages at once.
-    request.recognitionLanguages = ["en-US", "de-DE", "fr-FR", "it-IT", "es-ES", "pt-BR"]
+    // Labels can be in any language, often several at once: let Vision find
+    // out which, with every label language this iOS version can read.
+    let wanted = [
+      "en-US", "de-DE", "fr-FR", "it-IT", "es-ES", "pt-BR", "ru-RU", "uk-UA", "pl-PL", "cs-CZ", "nl-NL", "tr-TR",
+      "ro-RO", "sv-SE", "da-DK", "nb-NO", "zh-Hans", "zh-Hant", "ja-JP", "ko-KR", "ar-SA", "th-TH", "vi-VT", "id-ID",
+    ]
+    if #available(iOS 16.0, *) { request.automaticallyDetectsLanguage = true }
+    let supported = Set((try? request.supportedRecognitionLanguages()) ?? [])
+    let usable = wanted.filter { supported.contains($0) }
+    if !usable.isEmpty { request.recognitionLanguages = usable }
     try handler.perform([request])
     return (request.results ?? []).compactMap { obs in
       guard let top = obs.topCandidates(1).first else { return nil }

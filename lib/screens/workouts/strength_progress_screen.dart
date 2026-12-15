@@ -30,10 +30,16 @@ class _StrengthProgressScreenState extends ConsumerState<StrengthProgressScreen>
   late String _exerciseId = widget.routine.exercises.first.exerciseId;
   late StrengthMetric _metric = _defaultMetric(_exerciseId);
 
+  /// Machines and cables have one chart per gym.
+  late String _gymId = ref.read(currentGymProvider).id;
+
   static StrengthMetric _defaultMetric(String id) =>
       exerciseById(id).timed ? StrengthMetric.longestHold : StrengthMetric.topWeight;
 
   List<WorkoutLog> get _logs => ref.watch(workoutLogsProvider).where((l) => l.routineId == widget.routine.id).toList();
+
+  String _gymName(WorkoutLog l) =>
+      ref.read(gymsProvider).where((g) => g.id == l.gymId).firstOrNull?.name ?? l.gymName ?? Gym.main.name;
 
   Rect? _shareOrigin() {
     final box = context.findRenderObject() as RenderBox?;
@@ -63,7 +69,7 @@ class _StrengthProgressScreenState extends ConsumerState<StrengthProgressScreen>
   }
 
   Future<void> _shareCsv() async {
-    final rows = <String>['date,routine,exercise,set,weight_kg,reps,seconds'];
+    final rows = <String>['date,routine,exercise,set,weight_kg,reps,seconds,gym'];
     final fmt = DateFormat('yyyy-MM-dd');
     for (final log in _logs) {
       final counter = <String, int>{};
@@ -71,7 +77,7 @@ class _StrengthProgressScreenState extends ConsumerState<StrengthProgressScreen>
         final n = counter[s.exerciseId] = (counter[s.exerciseId] ?? 0) + 1;
         final ex = exerciseById(s.exerciseId).name.replaceAll(',', ' ');
         rows.add(
-          '${fmt.format(log.date)},${log.routineName.replaceAll(',', ' ')},$ex,$n,${s.weightKg ?? ''},${s.reps},${s.durationSeconds ?? ''}',
+          '${fmt.format(log.date)},${log.routineName.replaceAll(',', ' ')},$ex,$n,${s.weightKg ?? ''},${s.reps},${s.durationSeconds ?? ''},${_gymName(log).replaceAll(',', ' ')}',
         );
       }
     }
@@ -90,7 +96,19 @@ class _StrengthProgressScreenState extends ConsumerState<StrengthProgressScreen>
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final logs = _logs;
-    final series = strengthSeries(_exerciseId, logs, _metric);
+    // Exercises done instead of one of the routine's are listed after them.
+    final planned = {for (final e in widget.routine.exercises) e.exerciseId};
+    final exercises = {
+      ...planned,
+      for (final l in logs)
+        for (final s in l.swaps.entries)
+          if (planned.contains(s.value)) s.key,
+    };
+    final withIt = logs.where((l) => l.sets.any((s) => s.exerciseId == _exerciseId)).toList();
+    final gyms = !gymSpecific(_exerciseId) ? const <String, String>{} : {for (final l in withIt) l.gymId: _gymName(l)};
+    final gymId = gyms.isEmpty || gyms.containsKey(_gymId) ? _gymId : gyms.keys.last;
+    final shown = comparableLogs(_exerciseId, withIt, routineId: widget.routine.id, gymId: gymId);
+    final series = strengthSeries(_exerciseId, shown, _metric);
     final ex = exerciseById(_exerciseId);
 
     return Scaffold(
@@ -119,14 +137,14 @@ class _StrengthProgressScreenState extends ConsumerState<StrengthProgressScreen>
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                for (final item in widget.routine.exercises)
+                for (final id in exercises)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text(exerciseById(item.exerciseId).name),
-                      selected: item.exerciseId == _exerciseId,
+                      label: Text(exerciseById(id).name),
+                      selected: id == _exerciseId,
                       onSelected: (_) => setState(() {
-                        _exerciseId = item.exerciseId;
+                        _exerciseId = id;
                         _metric = _defaultMetric(_exerciseId);
                       }),
                     ),
@@ -147,6 +165,22 @@ class _StrengthProgressScreenState extends ConsumerState<StrengthProgressScreen>
               onSelectionChanged: (s) => setState(() => _metric = s.first),
             ),
           ),
+          if (gyms.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final g in gyms.entries)
+                    ChoiceChip(
+                      avatar: const Icon(Icons.place_outlined, size: 16),
+                      label: Text(g.value),
+                      selected: g.key == gymId,
+                      onSelected: (_) => setState(() => _gymId = g.key),
+                    ),
+                ],
+              ),
+            ),
           const SizedBox(height: 12),
           RepaintBoundary(
             key: _chartKey,
@@ -183,22 +217,22 @@ class _StrengthProgressScreenState extends ConsumerState<StrengthProgressScreen>
           ),
           const SizedBox(height: 16),
           Text('History', style: t.textTheme.titleMedium),
-          for (final log in logs.reversed)
-            if (log.sets.any((s) => s.exerciseId == _exerciseId))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(DateFormat.yMMMEd().format(log.date)),
-                subtitle: Text(
-                  log.sets
-                      .where((s) => s.exerciseId == _exerciseId)
-                      .map(
-                        (s) => s.durationSeconds != null
-                            ? '${s.durationSeconds}s'
-                            : '${s.weightKg == null ? '' : '${_kg(s.weightKg!)} × '}${s.reps}',
-                      )
-                      .join('  ·  '),
-                ),
+          for (final log in shown.reversed)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(DateFormat.yMMMEd().format(log.date)),
+              trailing: log.gymName == null ? null : Text(_gymName(log), style: t.textTheme.labelSmall),
+              subtitle: Text(
+                log.sets
+                    .where((s) => s.exerciseId == _exerciseId)
+                    .map(
+                      (s) => s.durationSeconds != null
+                          ? '${s.durationSeconds}s'
+                          : '${s.weightKg == null ? '' : '${_kg(s.weightKg!)} × '}${s.reps}',
+                    )
+                    .join('  ·  '),
               ),
+            ),
         ],
       ),
     );

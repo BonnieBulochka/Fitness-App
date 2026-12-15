@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../models/food.dart';
 import '../../services/label_parser.dart';
-import '../../widgets/requires_registration.dart';
+import '../coach/ai_access.dart';
 import '../../services/open_food_facts.dart';
 import 'barcode_scan_screen.dart';
 import 'label_scan_screen.dart';
@@ -71,7 +71,7 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
                     onPressed: _busy
                         ? null
                         : () async {
-                            if (!await requireAccount(context, ref, highlight: 'AI food scanning')) return;
+                            if (!await requireAi(context, ref, highlight: 'AI food scanning')) return;
                             if (!context.mounted) return;
                             final logged = await Navigator.of(context).push<bool>(
                               MaterialPageRoute(builder: (_) => MealScanScreen(mealId: widget.logToMealId!)),
@@ -157,27 +157,34 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
 
     setState(() => _busy = true);
     FoodItem? found;
+    var offline = false;
     try {
       found = await OpenFoodFactsClient().lookup(code);
     } catch (_) {
-      found = null;
+      offline = true;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
     if (!mounted) return;
-    if (found != null) {
+    if (found != null && found.per100g.kcal == 0 && found.per100g.kcalFromMacros == 0) {
+      // The database knows the product but not its nutrition.
+      final scan = await _askForLabel(
+        found.displayName,
+        'This product is known, but not its nutrition. Scan the nutrition information on the pack to add it?',
+      );
+      if (scan == true) {
+        await _scanLabel(barcode: code, known: found);
+      } else if (scan == false) {
+        await _openForm(found);
+      }
+    } else if (found != null) {
       await _openForm(found, note: 'Found in Open Food Facts. Please check the values before saving.');
     } else {
-      final scan = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Product not found'),
-          content: const Text('Take a photo of the nutrition table to add it?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Enter manually')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Scan label')),
-          ],
-        ),
+      final scan = await _askForLabel(
+        offline ? 'Could not look it up' : 'Product not found',
+        '${offline ? 'The product database did not answer. ' : 'Barcode $code is not in the product database yet. '}'
+        'Scan the nutrition information on the pack (table or plain text, any language)? '
+        'The app remembers it, so next time the barcode is enough.',
       );
       if (scan == true) {
         await _scanLabel(barcode: code);
@@ -187,12 +194,32 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
     }
   }
 
-  Future<void> _scanLabel({String? barcode}) async {
+  Future<bool?> _askForLabel(String title, String text) => showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(text),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Enter manually')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Scan label')),
+      ],
+    ),
+  );
+
+  /// [known]: name and brand already found by barcode.
+  Future<void> _scanLabel({String? barcode, FoodItem? known}) async {
     final parsed = await Navigator.of(context)
         .push<ParsedLabel>(MaterialPageRoute(builder: (_) => const LabelScanScreen()));
     if (parsed == null || !mounted) return;
     await _openForm(
-      FoodItem(id: newId('food'), name: '', barcode: barcode, source: FoodSource.scanned, per100g: parsed.toMacros()),
+      FoodItem(
+        id: known?.id ?? newId('food'),
+        name: known?.name ?? parsed.name ?? '',
+        brand: known?.brand ?? parsed.brand,
+        barcode: barcode,
+        source: FoodSource.scanned,
+        per100g: parsed.toMacros(),
+      ),
       note: parsed.isEmpty
           ? 'Could not read the label. Please enter the values per 100 g.'
           : parsed.plausible

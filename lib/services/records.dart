@@ -1,3 +1,4 @@
+import '../data/seed_data.dart' show exerciseLibrary;
 import '../models/workout.dart';
 
 /// A personal record hit by one set.
@@ -28,7 +29,7 @@ PersonalRecord? checkRecord(SetLog set, Iterable<SetLog> history) {
   final w = set.weightKg ?? 0;
   final maxWeight = prior.map((s) => s.weightKg ?? 0).fold(0.0, (a, b) => a > b ? a : b);
   if (w > maxWeight && set.reps > 0) {
-    return PersonalRecord(set.exerciseId, 'Heaviest ever: ${_kg(w)} × ${set.reps} (was ${_kg(maxWeight)})');
+    return PersonalRecord(set.exerciseId, 'Heaviest yet: ${_kg(w)} × ${set.reps} (was ${_kg(maxWeight)})');
   }
   final repsAtOrAbove = prior.where((s) => (s.weightKg ?? 0) >= w).map((s) => s.reps);
   final bestReps = repsAtOrAbove.isEmpty ? 0 : repsAtOrAbove.reduce((a, b) => a > b ? a : b);
@@ -43,7 +44,50 @@ PersonalRecord? checkRecord(SetLog set, Iterable<SetLog> history) {
   return null;
 }
 
+/// Whether a weight only means something on the equipment it was done with:
+/// 20 kg on one cable tower or machine is not 20 kg on another. Dumbbells,
+/// barbells and body weight are the same everywhere.
+bool gymSpecific(String exerciseId) {
+  final e = exerciseLibrary.where((e) => e.id == exerciseId).firstOrNull;
+  if (e == null) return false;
+  final q = e.equipment.toLowerCase();
+  return q.contains('machine') || q.contains('cable');
+}
+
+/// The workouts in which [exerciseId] can be compared: the same routine (the
+/// same exercise on another day is trained differently) and, for machines
+/// and cables, the same gym.
+List<WorkoutLog> comparableLogs(
+  String exerciseId,
+  List<WorkoutLog> logs, {
+  required String routineId,
+  required String gymId,
+}) => [
+  for (final l in logs)
+    if (l.routineId == routineId && (l.gymId == gymId || !gymSpecific(exerciseId))) l,
+];
+
+/// Every personal record in [logs] (oldest first) with its workout, each set
+/// compared only with comparable earlier ones.
+List<(WorkoutLog, PersonalRecord)> recordsIn(Iterable<WorkoutLog> logs) {
+  final out = <(WorkoutLog, PersonalRecord)>[];
+  final history = <String, List<SetLog>>{};
+  for (final l in logs) {
+    for (final s in l.sets) {
+      final earlier = history.putIfAbsent(
+        '${l.routineId}|${s.exerciseId}|${gymSpecific(s.exerciseId) ? l.gymId : ''}',
+        () => [],
+      );
+      final r = checkRecord(s, earlier);
+      if (r != null) out.add((l, r));
+      earlier.add(s);
+    }
+  }
+  return out;
+}
+
 /// What the user did last time for an exercise, set by set (for "previous").
+/// Pass [comparableLogs] to stay within one routine.
 List<SetLog> lastPerformance(String exerciseId, List<WorkoutLog> logs) {
   for (final log in logs.reversed) {
     final sets = log.sets.where((s) => s.exerciseId == exerciseId).toList();

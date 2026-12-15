@@ -48,7 +48,10 @@ class ExerciseProgress {
   final String exerciseId;
   final int sessions;
   final SetLog first, last; // top sets
-  const ExerciseProgress(this.exerciseId, this.sessions, this.first, this.last);
+  const ExerciseProgress(this.exerciseId, this.routineName, this.sessions, this.first, this.last);
+
+  /// The same exercise in two workouts is followed separately.
+  final String routineName;
 }
 
 /// A weekly or monthly summary for the user, a personal trainer, or a coach.
@@ -120,29 +123,25 @@ class ProgressReport {
     workouts = input.workouts.where((l) => inRange(l.date)).toList();
     cardio = input.cardio.where((c) => inRange(c.date)).toList();
 
-    final history = <SetLog>[];
-    final recs = <PersonalRecord>[];
-    for (final l in input.workouts) {
-      for (final set in l.sets) {
-        final r = checkRecord(set, history);
-        if (r != null && inRange(l.date)) recs.add(r);
-        history.add(set);
-      }
-    }
-    records = recs;
+    records = [
+      for (final (l, r) in recordsIn(input.workouts))
+        if (inRange(l.date)) r,
+    ];
 
-    final byEx = <String, List<SetLog>>{}; // top set per workout
-    final count = <String, int>{};
+    // Top set per workout, per routine (and gym, for machines and cables).
+    final byEx = <(String, String, String), List<(WorkoutLog, SetLog)>>{};
     for (final l in workouts) {
-      final ids = l.sets.map((x) => x.exerciseId).toSet();
-      for (final id in ids) {
-        final sets = l.sets.where((x) => x.exerciseId == id).toList()
-          ..sort((a, b) => (b.weightKg ?? 0).compareTo(a.weightKg ?? 0));
-        byEx.putIfAbsent(id, () => []).add(sets.first);
-        count[id] = (count[id] ?? 0) + 1;
+      for (final id in l.sets.map((x) => x.exerciseId).toSet()) {
+        final top = l.sets
+            .where((x) => x.exerciseId == id)
+            .reduce((a, b) => (b.weightKg ?? 0) > (a.weightKg ?? 0) ? b : a);
+        byEx.putIfAbsent((id, l.routineId, gymSpecific(id) ? l.gymId : ''), () => []).add((l, top));
       }
     }
-    exercises = [for (final e in byEx.entries) ExerciseProgress(e.key, count[e.key]!, e.value.first, e.value.last)];
+    exercises = [
+      for (final MapEntry(key: (id, _, _), value: tops) in byEx.entries)
+        ExerciseProgress(id, tops.last.$1.routineName, tops.length, tops.first.$2, tops.last.$2),
+    ];
 
     coachAssessments = input.coach.where((m) => m.kind == CoachMessageKind.weeklyReview && inRange(m.at)).toList();
   }

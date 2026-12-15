@@ -148,6 +148,8 @@ class _Paywall extends ConsumerWidget {
           'Adjusts your calorie and macro targets when your progress calls for it – apply them in one tap, '
               'always within safe limits',
           'A plan for next week: concrete changes to food, steps, cardio, sets, reps or weights',
+          'Scan your plate: the AI recognises the foods and estimates the portions, and reads food labels in any '
+              'language',
           'Chat with your AI coach about your training, food or progress, answered from your data',
         ])
           ListTile(
@@ -206,6 +208,7 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
   @override
   void initState() {
     super.initState();
+    _showNewest();
     // First visit: give a review straight away instead of an empty screen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Quietly: the tab is built in the background when the app opens, so
@@ -216,11 +219,21 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
     });
   }
 
+  final _newest = GlobalKey();
+
+  /// Puts the beginning of the newest message at the top of the screen.
+  void _showNewest() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final c = _newest.currentContext;
+    if (c != null && c.mounted) Scrollable.ensureVisible(c);
+  });
+
   Future<void> _run(Future<void> Function() body, {bool quiet = false}) async {
     setState(() => _busy = true);
+    var failed = false;
     try {
       await body();
     } catch (e) {
+      failed = true;
       if (mounted && !quiet) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -232,7 +245,7 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
     } finally {
       if (mounted) setState(() => _busy = false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) {
+        if (failed && _scroll.hasClients) {
           _scroll.animateTo(
             _scroll.position.maxScrollExtent,
             duration: const Duration(milliseconds: 300),
@@ -243,7 +256,13 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
     }
   }
 
-  Future<void> _review() => _run(() => ref.read(coachControllerProvider).weeklyReview());
+  /// A failure shows as a card with "Try again", so no message on top. For
+  /// the newest check-in, if it has no assessment yet.
+  Future<void> _review() => _run(() {
+    final coach = ref.read(coachControllerProvider);
+    final last = ref.read(checkInsProvider).lastOrNull;
+    return coach.weeklyReview(forCheckIn: last != null && !coach.hasReviewFor(last.id) ? last : null);
+  }, quiet: true);
 
   Future<void> _send() async {
     final text = _input.text.trim();
@@ -254,7 +273,8 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
 
   @override
   Widget build(BuildContext context) {
-    final aiConsent = ref.watch(accountProvider).consent?.aiProcessing ?? false;
+    final aiConsent = ref.watch(aiConsentProvider);
+    ref.listen(coachMessagesProvider.select((m) => m.lastOrNull?.id), (_, _) => _showNewest());
     if (!aiConsent) {
       return Center(
         child: Padding(
@@ -269,7 +289,12 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
               const SizedBox(height: 12),
               FilledButton(
                 key: const Key('giveAiConsent'),
-                onPressed: () => askAiConsent(context, ref, source: 'AI coach'),
+                onPressed: () async {
+                  if (!await askAiConsent(context, ref, source: 'AI coach')) return;
+                  _showNewest();
+                  // The assessment that was waiting for it.
+                  await ref.read(coachControllerProvider).reviewPendingCheckIn();
+                },
                 child: const Text('Review and consent'),
               ),
             ],
@@ -280,53 +305,82 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
 
     final all = ref.watch(coachMessagesProvider);
     final visible = all;
+    final review = ref.watch(reviewStatusProvider);
     return Column(
       children: [
         Expanded(
-          child: ListView(
+          child: SingleChildScrollView(
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            children: [
-              if (!(ref.watch(profileProvider)?.coachIntakeDone ?? false))
-                Card(
-                  child: ListTile(
-                    key: const Key('coachIntake'),
-                    leading: Icon(Icons.assignment_ind, color: Theme.of(context).colorScheme.primary),
-                    title: const Text('Tell your coach about you'),
-                    subtitle: const Text(
-                      '5 minutes: focus areas, training, recovery and nutrition → your personal plan',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!(ref.watch(profileProvider)?.coachIntakeDone ?? false))
+                  Card(
+                    child: ListTile(
+                      key: const Key('coachIntake'),
+                      leading: Icon(Icons.assignment_ind, color: Theme.of(context).colorScheme.primary),
+                      title: const Text('Tell your coach about you'),
+                      subtitle: const Text(
+                        '5 minutes: focus areas, training, recovery and nutrition → your personal plan',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true))),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(MaterialPageRoute(builder: (_) => const QuestionnaireScreen(coach: true))),
+                  ),
+                if (visible.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Submit your weekly check-in and I\'ll reply with a full assessment. Or ask me anything below – '
+                      'training, food, motivation, habits.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                for (final m in visible)
+                  KeyedSubtree(
+                    key: identical(m, visible.last) ? _newest : ValueKey(m.id),
+                    child: m.kind == CoachMessageKind.weeklyReview ? _ReviewCard(message: m) : _Bubble(message: m),
+                  ),
+                if (review.running)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Your coach is looking at your data. This can take a minute or two.'),
+                        SizedBox(height: 8),
+                        LinearProgressIndicator(),
+                      ],
+                    ),
+                  )
+                else if (_busy)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Align(alignment: Alignment.centerLeft, child: Text('Coach is typing…')),
+                  ),
+                if (review.error case final error?)
+                  Card(
+                    key: const Key('reviewFailed'),
+                    child: ListTile(
+                      leading: Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error),
+                      title: const Text('Your assessment could not be made'),
+                      subtitle: Text(error),
+                      trailing: TextButton(onPressed: _busy ? null : _review, child: const Text('Try again')),
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.center,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Get a review of my week now'),
+                    onPressed: _busy || review.running ? null : _review,
                   ),
                 ),
-              if (visible.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Submit your weekly check-in and I\'ll reply with a full assessment. Or ask me anything below – '
-                    'training, food, motivation, habits.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              for (final m in visible)
-                m.kind == CoachMessageKind.weeklyReview ? _ReviewCard(message: m) : _Bubble(message: m),
-              if (_busy)
-                const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Align(alignment: Alignment.centerLeft, child: Text('Coach is typing…')),
-                ),
-              Align(
-                alignment: Alignment.center,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.auto_awesome),
-                  label: const Text('Get a review of my week now'),
-                  onPressed: _busy ? null : _review,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         SafeArea(

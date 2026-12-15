@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../backend/sync_controller.dart' show backendProvider;
+import '../backend/sync_controller.dart' show backendProvider, syncProvider;
 
+import '../backend/backend.dart' show BackendException;
 import '../data/providers.dart';
 import '../models/coach.dart';
 import '../models/food.dart';
@@ -29,6 +32,22 @@ class AssessmentReadyNotifier extends Notifier<CoachMessage?> {
 
 final assessmentReadyProvider = NotifierProvider<AssessmentReadyNotifier, CoachMessage?>(AssessmentReadyNotifier.new);
 
+/// How the assessment being made is going, so a failure is shown on the
+/// Coach tab (with "Try again") instead of nothing happening.
+class ReviewStatus {
+  const ReviewStatus({this.running = false, this.error});
+  final bool running;
+  final String? error;
+}
+
+class ReviewStatusNotifier extends Notifier<ReviewStatus> {
+  @override
+  ReviewStatus build() => const ReviewStatus();
+  void set(ReviewStatus s) => state = s;
+}
+
+final reviewStatusProvider = NotifierProvider<ReviewStatusNotifier, ReviewStatus>(ReviewStatusNotifier.new);
+
 const assessmentReadyTitle = 'Your weekly assessment is ready';
 const assessmentReadyBody = 'Your coach has looked at your check-in – see your progress and next week\'s plan.';
 
@@ -41,19 +60,26 @@ class CoachController {
 
   bool get available {
     final a = _ref.read(accountProvider);
-    return a.canTrack && a.premium && (a.consent?.aiProcessing ?? false);
+    return a.canTrack && a.premium && _ref.read(aiConsentProvider);
   }
 
   bool hasReviewFor(String checkInId) =>
       _ref.read(coachMessagesProvider).any((m) => m.checkInId == checkInId && m.kind == CoachMessageKind.weeklyReview);
 
   /// Reviews the latest check-in if it has all required data and no review
-  /// yet (e.g. photos were added later). Called when the app opens.
+  /// yet (e.g. photos were added later, or the app was closed before the
+  /// answer came). Called when the app opens or comes back to the front.
   Future<void> reviewPendingCheckIn() async {
     final all = _ref.read(checkInsProvider);
     if (!available || all.isEmpty) return;
     final last = all.last;
+    final tried = _lastAutomatic;
+    if (tried != null && DateTime.now().difference(tried) < const Duration(minutes: 5)) return;
+    // Photos stay on the phone they were taken with: another phone of this
+    // account must not make a review without them.
+    if (last.photos.values.any((p) => !File(p).existsSync())) return;
     if (last.missingForReview.isEmpty && !hasReviewFor(last.id)) {
+      _lastAutomatic = DateTime.now();
       try {
         await weeklyReview(forCheckIn: last, notify: true);
       } catch (_) {
@@ -61,6 +87,9 @@ class CoachController {
       }
     }
   }
+
+  DateTime? _lastAutomatic;
+  Future<CoachMessage?>? _inFlight;
 
   CoachContext buildContext() {
     final now = DateTime.now();
@@ -96,8 +125,30 @@ class CoachController {
     );
   }
 
-  Future<CoachMessage?> weeklyReview({CheckIn? forCheckIn, bool notify = false}) async {
-    if (!available) return null;
+  /// One assessment at a time: asking again while one is being made waits
+  /// for the same answer. Progress and failure go to [reviewStatusProvider].
+  Future<CoachMessage?> weeklyReview({CheckIn? forCheckIn, bool notify = false}) {
+    if (!available) return Future.value(null);
+    return _inFlight ??= _tracked(forCheckIn, notify).whenComplete(() => _inFlight = null);
+  }
+
+  Future<CoachMessage?> _tracked(CheckIn? forCheckIn, bool notify) async {
+    final status = _ref.read(reviewStatusProvider.notifier);
+    // Not while the caller is building.
+    await Future<void>.value();
+    status.set(const ReviewStatus(running: true));
+    try {
+      final m = await _review(forCheckIn, notify);
+      status.set(const ReviewStatus());
+      return m;
+    } catch (e) {
+      status.set(ReviewStatus(error: e is BackendException ? e.message : 'Something went wrong. Please try again.'));
+      rethrow;
+    }
+  }
+
+  Future<CoachMessage?> _review(CheckIn? forCheckIn, bool notify) async {
+    await _ref.read(syncProvider.notifier).sendConsent();
     final review = await _ref.read(coachServiceProvider).weeklyReview(buildContext());
     final g = review.proposedGoals;
     final msg = CoachMessage(
@@ -128,6 +179,7 @@ class CoachController {
     final messages = _ref.read(coachMessagesProvider.notifier);
     final history = _ref.read(coachMessagesProvider).where((m) => m.kind == CoachMessageKind.chat).toList();
     messages.upsert(CoachMessage(id: newId('coach'), at: DateTime.now(), fromUser: true, text: text));
+    await _ref.read(syncProvider.notifier).sendConsent();
     final reply = await _ref.read(coachServiceProvider).chat(buildContext(), history, text);
     messages.upsert(CoachMessage(id: newId('coach'), at: DateTime.now(), fromUser: false, text: reply));
   }

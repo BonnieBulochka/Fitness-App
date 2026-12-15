@@ -56,6 +56,7 @@ class RemoteCoachService implements CoachService {
             'date': d(w.date),
             'routine': w.routineName,
             'minutes': w.durationMinutes,
+            'gym': ?w.gymName,
             'sets': [
               for (final s in w.sets)
                 {

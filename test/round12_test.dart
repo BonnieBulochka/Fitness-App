@@ -100,6 +100,7 @@ void main() {
       await tester.tap(find.byKey(const Key('removeExercise_0')));
       await tester.pumpAndSettle();
       expect(find.text('Remove Barbell back squat?'), findsOneWidget);
+      expect(find.text('Only today'), findsOneWidget);
       await tester.tap(find.byKey(const Key('confirmRemoveExercise')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('done_0_0')), findsNothing);
