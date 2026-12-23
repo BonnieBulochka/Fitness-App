@@ -28,7 +28,7 @@ Identifiers:
 | Bundle / package | `com.bonnifit.app` | `com.fitnessapp.fitness_app` |
 | Subscription product | `bonnifit_ai_monthly_v2` | `bonnifit_ai_monthly_v2` |
 
-Back end: Supabase project `cnjbvzadidvrrybemabf` (Auth, Postgres, Storage, Edge Functions). AI provider: OpenAI (default model `gpt-5`).
+Back end: Supabase project `cnjbvzadidvrrybemabf` (Auth, Postgres, Storage, Edge Functions). AI provider: OpenAI (default model `gpt-6.2-sol`).
 
 ---
 
@@ -390,7 +390,7 @@ Four free programmes: Glute focus, Back focus, Posture focus, Full body starter.
 1. Checks the user's Supabase session (JWT).
 2. Checks the subscription: `profiles.premium` must be true and `premium_until` must be empty or in the future. Optional secret `COACH_OPEN_BETA=true` lets any signed-in user with AI consent use the coach, for testing before payments are live.
 3. Checks that the latest AI-processing consent event is "granted".
-4. Calls the OpenAI Chat Completions API (`OPENAI_MODEL`, default `gpt-5`) with a fixed persona:
+4. Calls the OpenAI Chat Completions API (`OPENAI_MODEL`, default `gpt-6.2-sol`) with a fixed persona:
    - It reasons only from this user's data.
    - It doesn't guess causes.
    - It mentions the menstrual cycle only if the user tracks it.

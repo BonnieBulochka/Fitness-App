@@ -184,6 +184,12 @@ void main() {
       expect(await bonnieTechniqueVideo(exerciseById('ex_squat')), isNull);
     });
 
+    test('the hip thrust and its variants show the Bonnie clip', () async {
+      for (final id in ['ex_hip_thrust', 'ex_hip_thrust_machine', 'ex_hip_thrust_smith']) {
+        expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_hip_thrust_bonnie.mp4');
+      }
+    });
+
     testWidgets('the Terms and the Privacy Policy are the v1 documents, drawn with headings', (tester) async {
       expect(termsText, contains('BonniFit'));
       expect(termsText, contains('20% of your estimated total daily energy expenditure'));

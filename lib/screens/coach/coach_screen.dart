@@ -275,6 +275,10 @@ class _CoachBodyState extends ConsumerState<_CoachBody> {
   Widget build(BuildContext context) {
     final aiConsent = ref.watch(aiConsentProvider);
     ref.listen(coachMessagesProvider.select((m) => m.lastOrNull?.id), (_, _) => _showNewest());
+    // Also when the consent given on another phone arrives.
+    ref.listen(aiConsentProvider, (_, now) {
+      if (now) _showNewest();
+    });
     if (!aiConsent) {
       return Center(
         child: Padding(

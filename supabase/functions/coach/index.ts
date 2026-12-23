@@ -11,7 +11,7 @@
 // editor, name "coach", paste this file. Or `supabase functions deploy coach`.
 // Secrets (Edge Functions → Secrets):
 //   OPENAI_API_KEY   required, your OpenAI API key
-//   OPENAI_MODEL     optional, default "gpt-5" (must accept images)
+//   OPENAI_MODEL     optional, default "gpt-6.2-sol" (must accept images)
 //   COACH_OPEN_BETA  optional, "true" lets any signed-in user with the AI
 //                    consent use the coach while payments are not live yet;
 //                    otherwise the AI subscription must be active
@@ -116,7 +116,10 @@ async function askModel(key: string, model: string, messages: any[], asJson: boo
   // Supabase ends a request after 150 s: give up just before that, with a
   // clear message instead of a bare timeout.
   const signal = AbortSignal.timeout(140_000);
-  const call = (withEffort: boolean) =>
+  // Not every model knows every option: one it refuses is left out.
+  let withEffort = /^(gpt-[5-9]|o\d)/.test(model);
+  let withJson = asJson;
+  const call = () =>
     fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       signal,
@@ -125,14 +128,17 @@ async function askModel(key: string, model: string, messages: any[], asJson: boo
         model,
         messages,
         ...(withEffort ? { reasoning_effort: effort } : {}),
-        ...(asJson ? { response_format: { type: "json_object" } } : {}),
+        ...(withJson ? { response_format: { type: "json_object" } } : {}),
       }),
     });
   try {
-    let ai = await call(/^(gpt-5|o\d)/.test(model));
+    let ai = await call();
     let problem = ai.ok ? "" : await ai.text();
-    if (ai.status === 400 && problem.includes("reasoning_effort")) {
-      ai = await call(false);
+    for (let i = 0; i < 2 && ai.status === 400; i++) {
+      if (withEffort && problem.includes("reasoning_effort")) withEffort = false;
+      else if (withJson && problem.includes("response_format")) withJson = false;
+      else break;
+      ai = await call();
       problem = ai.ok ? "" : await ai.text();
     }
     if (!ai.ok) {
@@ -146,7 +152,8 @@ async function askModel(key: string, model: string, messages: any[], asJson: boo
     const out = await ai.json();
     const text = String(out.choices?.[0]?.message?.content ?? "").trim();
     if (!text) throw new AiError("The AI sent an empty answer. Please try again.");
-    return text;
+    // JSON sometimes comes wrapped in a ``` block.
+    return asJson ? text.replace(/^```(?:json)?\s*|\s*```$/g, "") : text;
   } catch (e) {
     if (e instanceof AiError) throw e;
     console.error("AI call", e);
@@ -189,7 +196,7 @@ Deno.serve(async (req) => {
 
   const key = Deno.env.get("OPENAI_API_KEY");
   if (!key) return json({ error: "The AI coach is not set up on the server yet." }, 503);
-  const model = Deno.env.get("OPENAI_MODEL") ?? "gpt-5";
+  const model = Deno.env.get("OPENAI_MODEL") ?? "gpt-6.2-sol";
 
   let body: {
     mode: "review" | "chat" | "meal" | "label";
