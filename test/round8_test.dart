@@ -184,6 +184,10 @@ void main() {
       expect(await bonnieTechniqueVideo(exerciseById('ex_squat')), isNull);
     });
 
+    test('the bench dip shows the Bonnie clip', () async {
+      expect(await bonnieTechniqueVideo(exerciseById('ex_dips')), 'assets/technique/ex_dips_bonnie.mp4');
+    });
+
     test('the hip thrust and its variants show the Bonnie clip', () async {
       for (final id in ['ex_hip_thrust', 'ex_hip_thrust_machine', 'ex_hip_thrust_smith']) {
         expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_hip_thrust_bonnie.mp4');
