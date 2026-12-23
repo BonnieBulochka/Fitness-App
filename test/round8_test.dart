@@ -188,6 +188,13 @@ void main() {
       expect(await bonnieTechniqueVideo(exerciseById('ex_dips')), 'assets/technique/ex_dips_bonnie.mp4');
     });
 
+    test('the overhead triceps extension shows the Bonnie clip', () async {
+      expect(
+        await bonnieTechniqueVideo(exerciseById('ex_overhead_triceps')),
+        'assets/technique/ex_overhead_triceps_bonnie.mp4',
+      );
+    });
+
     test('the hip thrust and its variants show the Bonnie clip', () async {
       for (final id in ['ex_hip_thrust', 'ex_hip_thrust_machine', 'ex_hip_thrust_smith']) {
         expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_hip_thrust_bonnie.mp4');
