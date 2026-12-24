@@ -195,6 +195,13 @@ void main() {
       );
     });
 
+    test('the skull crusher shows the Bonnie clip', () async {
+      expect(
+        await bonnieTechniqueVideo(exerciseById('ex_skull_crusher')),
+        'assets/technique/ex_skull_crusher_bonnie.mp4',
+      );
+    });
+
     test('the hip thrust and its variants show the Bonnie clip', () async {
       for (final id in ['ex_hip_thrust', 'ex_hip_thrust_machine', 'ex_hip_thrust_smith']) {
         expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_hip_thrust_bonnie.mp4');
