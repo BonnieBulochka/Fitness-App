@@ -170,30 +170,55 @@ class TechniqueView extends StatelessWidget {
   }
 }
 
-/// Bottom sheet with the looping demo and the key cues.
+/// Bottom sheet with the looping demo and the key cues. The title row stays
+/// above the scrolling part, so there is always a close button and a place to
+/// drag the sheet down, however long the notes are.
 Future<void> openTechnique(BuildContext context, Exercise e) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   showDragHandle: true,
   builder: (ctx) {
     final t = Theme.of(ctx);
     return SafeArea(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.88),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(e.name, style: t.textTheme.titleLarge),
-              Text('${e.muscleGroup} · ${e.equipment}', style: t.textTheme.labelMedium),
-              const SizedBox(height: 12),
-              AspectRatio(aspectRatio: 0.95, child: TechniqueView(exercise: e)),
-              const SizedBox(height: 12),
-              TechniqueNotes(exercise: e),
-            ],
-          ),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.name, style: t.textTheme.titleLarge),
+                        Text('${e.muscleGroup} · ${e.equipment}', style: t.textTheme.labelMedium),
+                      ],
+                    ),
+                  ),
+                  IconButton(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => Navigator.of(ctx).pop()),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AspectRatio(aspectRatio: 0.95, child: TechniqueView(exercise: e)),
+                    const SizedBox(height: 12),
+                    TechniqueNotes(exercise: e),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

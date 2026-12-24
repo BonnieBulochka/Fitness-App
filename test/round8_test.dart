@@ -218,6 +218,51 @@ void main() {
       }
     });
 
+    testWidgets('a tall technique sheet stays below the camera and closes by button or by dragging the title', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(402, 874)
+        ..devicePixelRatio = 1
+        ..padding = const FakeViewPadding(top: 62, bottom: 34)
+        ..viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+      addTearDown(tester.view.reset);
+      final e = Exercise(
+        id: 'test_tall',
+        name: 'Tall exercise',
+        muscleGroup: 'Back',
+        equipment: 'Cable',
+        instructions: 'Pull the bar to the upper chest. ' * 12,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: TechniqueButton(exercise: e, compact: true)),
+        ),
+      );
+      Future<void> settle() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      Future<void> open() async {
+        await tester.tap(find.byTooltip('Watch technique'));
+        await settle();
+        expect(find.text('Tall exercise'), findsOneWidget);
+      }
+
+      await open();
+      expect(tester.getTopLeft(find.byType(BottomSheet)).dy, greaterThanOrEqualTo(62));
+      await tester.tap(find.byTooltip('Close'));
+      await settle();
+      expect(find.text('Tall exercise'), findsNothing);
+
+      await open();
+      await tester.fling(find.text('Tall exercise'), const Offset(0, 500), 1500);
+      await settle();
+      expect(find.text('Tall exercise'), findsNothing);
+    });
+
     testWidgets('the Terms and the Privacy Policy are the v1 documents, drawn with headings', (tester) async {
       expect(termsText, contains('BonniFit'));
       expect(termsText, contains('20% of your estimated total daily energy expenditure'));
