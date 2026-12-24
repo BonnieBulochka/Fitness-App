@@ -212,6 +212,13 @@ void main() {
       }
     });
 
+    test('the pull-ups and the seated cable row show their Bonnie clips', () async {
+      for (final id in ['ex_pullup', 'ex_assisted_pullup']) {
+        expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_pullup_bonnie.mp4');
+      }
+      expect(await bonnieTechniqueVideo(exerciseById('ex_cable_row')), 'assets/technique/ex_cable_row_bonnie.mp4');
+    });
+
     test('the hip thrust and its variants show the Bonnie clip', () async {
       for (final id in ['ex_hip_thrust', 'ex_hip_thrust_machine', 'ex_hip_thrust_smith']) {
         expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_hip_thrust_bonnie.mp4');
