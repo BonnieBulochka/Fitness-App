@@ -206,6 +206,12 @@ void main() {
       expect(await bonnieTechniqueVideo(exerciseById('ex_high_row')), 'assets/technique/ex_high_row_bonnie.mp4');
     });
 
+    test('the lat pulldown and its variants show the Bonnie clip', () async {
+      for (final id in ['ex_lat_pulldown', 'ex_close_pulldown', 'ex_single_arm_pulldown']) {
+        expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_lat_pulldown_bonnie.mp4');
+      }
+    });
+
     test('the hip thrust and its variants show the Bonnie clip', () async {
       for (final id in ['ex_hip_thrust', 'ex_hip_thrust_machine', 'ex_hip_thrust_smith']) {
         expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_hip_thrust_bonnie.mp4');
