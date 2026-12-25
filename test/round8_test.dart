@@ -228,6 +228,12 @@ void main() {
       }
     });
 
+    test('the cable fly, banded walk and Bulgarian split squat show their Bonnie clips', () async {
+      for (final id in ['ex_cable_fly', 'ex_banded_walk', 'ex_bulgarian']) {
+        expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/${id}_bonnie.mp4');
+      }
+    });
+
     test('the hip thrust and its variants show the Bonnie clip', () async {
       for (final id in ['ex_hip_thrust', 'ex_hip_thrust_machine', 'ex_hip_thrust_smith']) {
         expect(await bonnieTechniqueVideo(exerciseById(id)), 'assets/technique/ex_hip_thrust_bonnie.mp4');
